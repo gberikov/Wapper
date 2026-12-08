@@ -21,7 +21,9 @@ namespace Wapper.Internal;
 // this library cannot read costs that item alone.
 [JsonSerializable(typeof(WebhookMessage))]
 [JsonSerializable(typeof(WebhookStatus))]
+[JsonSerializable(typeof(WebhookUserAction))]
 [JsonSerializable(typeof(TemplateDefinitionPayload))]
+[JsonSerializable(typeof(TemplateAdLinksPayload))]
 // Written back out on its own when a template carries a component this library does not
 // know, so the component's body survives the read.
 [JsonSerializable(typeof(TemplateComponentDefinitionPayload))]
@@ -49,6 +51,7 @@ namespace Wapper.Internal;
 [JsonSerializable(typeof(MediaIdResponse))]
 [JsonSerializable(typeof(MediaInfoResponse))]
 [JsonSerializable(typeof(SubscribedAppListResponse))]
+[JsonSerializable(typeof(MarketingMessagesSettingsPayload))]
 [JsonSerializable(typeof(BusinessEncryptionResponse))]
 [JsonSerializable(typeof(SuccessResponse))]
 [JsonSerializable(typeof(Dictionary<string, List<BusinessUseCaseUsage>>), TypeInfoPropertyName = "DictionaryStringListBusinessUseCaseUsage")]

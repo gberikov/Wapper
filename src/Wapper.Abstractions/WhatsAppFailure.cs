@@ -138,8 +138,13 @@ public static class WhatsAppErrorExtensions
             // quality recovers, the per-user marketing limit needs a day and burns delivery
             // metrics if hammered, a Flow stays throttled for an hour, and a blocked
             // registration is blocked for 72 hours whatever the client does.
+            // A template still syncing for the Marketing Messages API clears in minutes, not
+            // in the seconds a backoff waits; a quality or price hold-back is the per-user
+            // limit's sibling.
             WhatsAppErrorCodes.SpamRateLimitReached
                 or WhatsAppErrorCodes.PerUserMarketingLimitReached
+                or WhatsAppErrorCodes.MarketingMessageNotDelivered
+                or WhatsAppErrorCodes.TemplateSyncing
                 or WhatsAppErrorCodes.FlowThrottled
                 or WhatsAppErrorCodes.RegistrationLimitReached
                 or WhatsAppErrorCodes.TooManyPinGuesses
@@ -191,7 +196,19 @@ public static class WhatsAppErrorExtensions
                 or WhatsAppErrorCodes.TemplateParameterFormatMismatch
                 or WhatsAppErrorCodes.TemplatePaused
                 or WhatsAppErrorCodes.TemplateDisabled
-                or WhatsAppErrorCodes.FlowBlocked =>
+                or WhatsAppErrorCodes.FlowBlocked
+                or WhatsAppErrorCodes.TemplateValidationError
+                // The wrong endpoint for the template's category. Which endpoint to try
+                // instead is the caller's routing decision, not a retry.
+                or WhatsAppErrorCodes.OnlyMarketingTemplatesSupported
+                or WhatsAppErrorCodes.OnlyMarketingMessagesSupported
+                or WhatsAppErrorCodes.MarketingTemplatesDisabledOnCloudApi
+                or WhatsAppErrorCodes.MaxPriceTemplateNotSupportedOnCloudApi
+                or WhatsAppErrorCodes.MaxPriceNotSupportedInRecipientCountry
+                or WhatsAppErrorCodes.BusinessScopedUserIdNotSupported
+                // One template's failed synchronisation, not the whole account: stopping
+                // every send over it would be the wrong reflex.
+                or WhatsAppErrorCodes.TemplateUnavailable =>
                 new(WhatsAppFailureKind.RequestRejected, false),
 
             // Meta sets is_transient on the failures it considers worth repeating. Trust it

@@ -80,6 +80,14 @@ internal sealed class SendMessagePayload
 
     [JsonPropertyName("template")]
     public TemplatePayload? Template { get; set; }
+
+    /// <summary>Marketing Messages API only: whether to fall back to the Cloud API.</summary>
+    [JsonPropertyName("product_policy")]
+    public string? ProductPolicy { get; set; }
+
+    /// <summary>Marketing Messages API only: overrides the account's activity sharing.</summary>
+    [JsonPropertyName("message_activity_sharing")]
+    public bool? MessageActivitySharing { get; set; }
 }
 
 internal sealed class TypingIndicatorPayload

@@ -91,6 +91,120 @@ recipient — including for the per-recipient rate limit, which would otherwise 
 two. Anything that is not a number in disguise is refused with an `ArgumentException` before
 the call, rather than sent for Meta to answer with a bare `100`.
 
+## Marketing templates and the Marketing Messages API
+
+Meta is moving marketing templates off `/messages` and onto the Marketing Messages API,
+`POST /{phone-number-id}/marketing_messages`:
+
+| Date | What happens |
+|---|---|
+| 2025-11-19 | The Marketing Messages API is generally available. |
+| 2027-03 | `131066` starts replacing `131049` for marketing messages held back on template quality or max price. |
+| **2027-04-13** | Accounts created on or after this date cannot send marketing templates through `/messages`. |
+| **2027-10-13** | No account can. Sending a marketing template through `/messages` is an error. |
+
+Utility, authentication and service messages stay on `/messages`. Only the endpoint
+changes: the template and its values are built exactly as above.
+
+```csharp
+await whatsApp.Messages.SendMarketingTemplateAsync(
+    customer,
+    new TemplateMessage { Name = "seasonal_sale", Language = "ru", Components = [...] },
+    productPolicy: MarketingProductPolicy.Strict,
+    cancellationToken: ct);
+```
+
+- `productPolicy`: what happens when the account has not finished onboarding. Left unset,
+  Meta's default `CloudApiFallback` applies, and the message quietly goes out through the
+  Cloud API. `Strict` makes it fail instead.
+- `shareMessageActivity`: overrides, for this message, whether reads and clicks are shared
+  with Meta to optimise delivery. Left unset, the account's setting applies.
+- `callbackData`: echoed back on the status webhooks, as for `SendTemplateAsync`. Meta's
+  guide says the payload is the Cloud API's, but its request schema for the endpoint does not
+  list the field, so check it on your account before relying on it.
+
+It is paced against the same phone number budgets as every other send, and retried the
+same way. There is no reply context: a marketing template does not answer a message.
+
+**Clicks.** Where Meta has enabled it, a tap on a link in a message sent this way arrives on
+the `messages` webhook field as a `MarketingLinkClicked`: which part was tapped, and the
+`ClickId` Meta also appends to the landing page URL. It names neither the message nor the
+customer. For reporting through the Marketing API's Insights endpoint, which adds the
+conversions a Meta Pixel or the Conversions API recorded, `Templates.GetAdLinksAsync` reads
+the ad, ad set, campaign and ad account Meta linked the template to.
+
+**Which way a message went** shows on its status webhook. `MessageStatusChanged.ConversationCategory`
+is `marketing_lite` when the message was sent through the Marketing Messages API, and
+`marketing_lite_dynamic` when it also had a max price. It is plain `marketing` when the
+message fell back to the Cloud API. A message still billed as `marketing` after the switch
+is traffic that will start failing once the Cloud API stops taking marketing templates.
+
+### Onboarding
+
+1. Accept the terms in WhatsApp Manager or the App Dashboard. Meta sends an `AccountUpdated`
+   with `Event == AccountUpdateEvent.MarketingMessagesTermsSigned` for each account in the
+   portfolio. Meta puts the portfolio, not the account, on that delivery's entry, so the
+   account is read from `waba_info` into `BusinessAccountId`, and routing uses it too.
+2. Wait until `Account.GetMarketingMessagesSettingsAsync()` reports
+   `OnboardingStatus == MarketingMessagesOnboardingStatus.Onboarded`.
+3. Optionally, call `Account.SetMarketingDisabledOnCloudApiAsync(true)`. From then on, a
+   marketing template sent to `/messages` fails with `131063` instead of quietly going out
+   the old way, and that error is the signal the routing below relies on. Do not set it
+   before step 2: a fallback from `/marketing_messages` is then refused with the same
+   `131063`.
+
+### Choosing the endpoint
+
+The library sends where it is told. Choosing the endpoint is the application's job, because
+it depends on the template's **latest** category, and Meta can change that after approval,
+for example moving a utility template to marketing. The status stays `APPROVED`, so nothing
+in the send says the template moved. Meta's recommended routing:
+
+1. Keep a map of (account, template name, language) → latest category, filled from
+   `Templates.ListAsync`. Add a template once its category is known.
+2. Update the map from `TemplateCategoryChanged`, and only from the completed change
+   (`IsPending == false`, the new category in `Category`). The pending notice, with
+   `CorrectCategory` and `ChangesAt`, is information, not a routing change.
+3. `MARKETING` → `SendMarketingTemplateAsync`; every other category → `SendTemplateAsync`.
+   With no entry for a template, read its category before sending.
+4. When a category changes while a send is in flight, the send fails with a code that says
+   so. Refresh the category and retry **once** on the other endpoint:
+   - `131063` (`MarketingTemplatesDisabledOnCloudApi`) from `SendTemplateAsync` → retry with
+     `SendMarketingTemplateAsync`;
+   - `131055` or `134100` (`OnlyMarketingTemplatesSupported`, `OnlyMarketingMessagesSupported`)
+     from `SendMarketingTemplateAsync` → retry with `SendTemplateAsync`.
+5. Never switch endpoints on a timeout, a `WhatsAppException` with no response, a rate limit
+   or a server error. The first send may have been accepted, and a second one would reach the
+   customer twice. `131063` from `SendMarketingTemplateAsync` means a fallback to the Cloud
+   API was blocked, and switching endpoints will not help. `134101` (`TemplateSyncing`) means a
+   new template needs up to ten minutes before its first send.
+
+```csharp
+async Task<SentMessage> SendRoutedAsync(string to, TemplateMessage message, CancellationToken ct)
+{
+    var marketing = await categories.GetAsync(message.Name, message.Language, ct) == TemplateCategory.Marketing;
+
+    try
+    {
+        return await SendAsync(marketing);
+    }
+    catch (WhatsAppApiException e) when (marketing
+        ? e.Code is WhatsAppErrorCodes.OnlyMarketingTemplatesSupported or WhatsAppErrorCodes.OnlyMarketingMessagesSupported
+        : e.Code is WhatsAppErrorCodes.MarketingTemplatesDisabledOnCloudApi)
+    {
+        await categories.RefreshAsync(ct);
+        return await SendAsync(!marketing);
+    }
+
+    Task<SentMessage> SendAsync(bool toMarketing) => toMarketing
+        ? whatsApp.Messages.SendMarketingTemplateAsync(to, message, cancellationToken: ct)
+        : whatsApp.Messages.SendTemplateAsync(to, message, cancellationToken: ct);
+}
+```
+
+Meta also changes how a marketing message sent this way looks, unless told not to: see
+[automatic creative optimizations](templates.md#automatic-creative-optimizations).
+
 ## Interactive messages
 
 Buttons are above. Three is the most WhatsApp allows; a list carries up to ten choices:

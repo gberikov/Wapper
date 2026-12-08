@@ -3,6 +3,66 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## 0.6.0
+
+Support for the Marketing Messages API for WhatsApp. Meta stops accepting marketing templates
+on the Cloud API's `/messages` on 13 October 2027, and at once for accounts created from
+13 April 2027. This release adds the endpoint they move to, the settings and webhooks that go
+with it, and the routing guidance. Which endpoint a template goes to stays the
+application's decision: see [Sending](docs/sending.md#choosing-the-endpoint).
+
+### Added
+
+- **`Messages.SendMarketingTemplateAsync`** sends an approved marketing template to
+  `/{phone}/marketing_messages`. It builds the same template body as `SendTemplateAsync` and
+  takes the optional `MarketingProductPolicy` and `shareMessageActivity`. It is paced, retried
+  and reported like every other send.
+- **Error codes for the Marketing Messages API**, each confirmed on Meta's pages and none of
+  them retried:
+  - `OnlyMarketingTemplatesSupported` (131055) and `OnlyMarketingMessagesSupported` (134100);
+  - `MarketingTemplatesDisabledOnCloudApi` (131063);
+  - `MaxPriceTemplateNotSupportedOnCloudApi` (131061) and `MaxPriceNotSupportedInRecipientCountry` (131065);
+  - `BusinessScopedUserIdNotSupported` (131062);
+  - `TemplateValidationError` (132018);
+  - `TemplateSyncing` (134101) and `TemplateUnavailable` (134102);
+  - `MarketingMessageNotDelivered` (131066, from March 2027, next to 131049).
+- **Automatic creative optimizations.**
+  - `CreativeFeatureSet` holds Meta's `creative_features_spec`: any key, with
+    `CreativeFeature` constants for the fourteen Meta returns today (ten documented, four
+    read back from live templates) and `OptOutAll()`.
+  - Templates read it, and write it on create and update when it is set.
+  - `Templates.SetCreativeFeaturesAsync` changes it alone, without a content edit.
+- **Marketing Messages API settings on the account.**
+  - `Account.GetMarketingMessagesSettingsAsync` reads the onboarding status, the
+    `disable_marketing_messages_on_cloud_api` flag and the account-wide optimizations.
+  - `SetMarketingDisabledOnCloudApiAsync` and `Account.SetCreativeFeaturesAsync` write them.
+- **`AccountUpdateEvent.MarketingMessagesTermsSigned`**, for `MM_LITE_TERMS_SIGNED`.
+  `AccountUpdated` gains `OwnerBusinessId` and `EntryId`.
+- **`PricingCategory.MarketingLiteDynamic`**, the analytics category for max-price marketing
+  messages.
+- **`MarketingLinkClicked`**, for a tap on a link in a marketing message, from `user_actions`
+  on the `messages` field. Meta has it in limited availability.
+- **`callbackData` on `SendMarketingTemplateAsync`**, written as `biz_opaque_callback_data`.
+- **`Templates.GetAdLinksAsync`** reads the ad, ad set, campaign and ad account a marketing
+  template is linked to, for the Marketing API's Insights endpoint.
+
+### Changed
+
+- **`AccountUpdated.BusinessAccountId` comes from `waba_info.waba_id` when Meta sends it.**
+  On `MM_LITE_TERMS_SIGNED` and the partner events, Meta puts a business portfolio on the
+  entry and names the account in `waba_info`. `EntryId` keeps what the entry said. Webhook
+  routing uses the same account, so such a delivery now reaches the tenant it is about
+  instead of being refused with 403. A custom `IWhatsAppWebhookTenantResolver` sees that
+  account in `WhatsAppWebhookOrigin.BusinessAccountId`.
+- **`MapWhatsAppWebhookForTenants` checks the parsed events, not only the routing scan.** A
+  verified delivery whose events name a tenant on a different app secret is refused with
+  403, so routing by `waba_info` cannot carry an event for another tenant. A malformed
+  `waba_info` no longer throws out of `ReadOrigins`.
+- **`degrees_of_freedom_spec` is requested with every template read**, so
+  `Template.CreativeFeatures` is filled in.
+- **New members on `IMessagesApi`, `ITemplatesApi` and `IWhatsAppAccountApi`.** A custom
+  implementation or a hand-written fake of these interfaces has to add them.
+
 ## 0.5.0
 
 The findings of a review of the transport, the limiter and the webhook parser, fixed

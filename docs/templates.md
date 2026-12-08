@@ -141,3 +141,54 @@ still reads back — the component's type is listed under `Template.UnknownCompo
 `UpdateAsync` refuses it rather than writing the template back without it: components are
 replaced wholesale on an edit, so that write would erase the component at Meta.
 
+
+## Automatic creative optimizations
+
+A marketing template sent through the [Marketing Messages API](sending.md#marketing-templates-and-the-marketing-messages-api)
+does not always look the way it was written. Meta tests variations and keeps whichever earns
+the most clicks. It may filter or retouch the header image, pull a headline or a tap-target
+title out of the body, reformat the text, and append catalog products. More variations are
+on the way: a promotion tag on the image, an image banner, a rewritten call to action,
+hyperlinked phrases, a business profile card. Templates are opted in by default.
+
+Each optimization is a key in `creative_features_spec`, opted in or out on a template or on
+the whole account. `CreativeFeature` names fourteen keys: the ten Meta documents, and
+`hyperlink_formatting`, `image_banner`, `image_end_card` and `dynamic_cta_text`, which Meta
+already returns on live templates — opted in, on utility templates too — but has not yet
+put in its reference. `CreativeFeatureSet` holds any key, including ones Meta adds later:
+
+```csharp
+// A new template that goes out exactly as written.
+await whatsApp.Templates.CreateAsync(
+    template with { CreativeFeatures = CreativeFeatureSet.OptOutAll() },
+    cancellationToken: ct);
+
+// An approved template: only the optimizations change, without a content edit or review.
+await whatsApp.Templates.SetCreativeFeaturesAsync(templateId, CreativeFeatureSet.OptOutAll(), ct);
+
+// Every template on the account.
+await whatsApp.Account.SetCreativeFeaturesAsync(CreativeFeatureSet.OptOutAll(), ct);
+```
+
+`UpdateAsync` also sends `CreativeFeatures` when it is set. It replaces the components as
+well, so it counts as a content edit: once a day and ten times in 30 days, and back through
+review. Use `SetCreativeFeaturesAsync` to change the optimizations alone.
+
+What a read returns:
+
+- `Template.CreativeFeatures` is filled in by `GetAsync` and `ListAsync`, with keys lower-cased.
+  It is null when Meta says nothing.
+- `Account.GetMarketingMessagesSettingsAsync()` returns the account-wide set.
+- A write sends only the keys present, and Meta leaves the rest alone.
+- A value Meta returns that this library does not recognise reads as `Unknown` and is never
+  written back.
+
+Three things are worth knowing:
+
+- `OptOutAll()` covers the keys known when this package was built. A key Meta adds later is
+  opted in by default on templates, so re-apply it after upgrading the package.
+- Meta does not document whether the account or the template setting wins when they
+  disagree. It also describes the account level as opted out by default and the template
+  level as opted in. To be sure, set both.
+- Optimizations apply only to sends through the Marketing Messages API, never to
+  `SendTemplateAsync`.

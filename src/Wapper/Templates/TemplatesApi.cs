@@ -16,11 +16,13 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
     /// Most of these come back by default, but not the two a template is most often read
     /// for once it exists: <c>quality_score</c>, which says whether it is about to be paused,
     /// and <c>rejected_reason</c>, which says why review turned it down. Without an explicit
-    /// list both are silently absent.
+    /// list both are silently absent. <c>degrees_of_freedom_spec</c> — the automatic creative
+    /// optimizations — is not returned by default either.
     /// </remarks>
     private const string Fields =
         "id,name,language,category,sub_category,status,parameter_format," +
-        "message_send_ttl_seconds,quality_score,rejected_reason,previous_category,components";
+        "message_send_ttl_seconds,quality_score,rejected_reason,previous_category,components," +
+        "degrees_of_freedom_spec";
 
     public async IAsyncEnumerable<Template> ListAsync(
         TemplateQuery? query = null,
@@ -79,6 +81,37 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
             .ConfigureAwait(false);
 
         return payload.ToTemplate();
+    }
+
+    public async Task<TemplateAdLinks> GetAdLinksAsync(
+        string templateId,
+        CancellationToken cancellationToken = default)
+    {
+        var id = GraphApiClient.PathSegment(templateId);
+
+        var credentials = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+
+        var payload = await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Get,
+                    Path = $"{id}?fields=ad_id,ad_adset_id,ad_campaign_id,ad_account_id",
+                    Kind = GraphCallKind.Management,
+                    Operation = "templates.get_ad_links",
+                },
+                WhatsAppJsonContext.Default.TemplateAdLinksPayload,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return new TemplateAdLinks
+        {
+            AdId = payload.AdId,
+            AdSetId = payload.AdSetId,
+            CampaignId = payload.CampaignId,
+            AdAccountId = payload.AdAccountId,
+        };
     }
 
     public async Task<TemplateCreationResult> CreateAsync(
@@ -141,6 +174,7 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
         {
             Components = TemplateMapping.ToComponents(template),
             MessageSendTtlSeconds = template.TimeToLive is { } ttl ? (int)ttl.TotalSeconds : null,
+            DegreesOfFreedomSpec = TemplateMapping.CreativeFeatures(template),
         };
 
         await client.SendAsync(
@@ -179,6 +213,38 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
                     Path = id,
                     Kind = GraphCallKind.Management,
                     Operation = "templates.update_category",
+                    Content = GraphContent.Json(
+                        payload,
+                        WhatsAppJsonContext.Default.TemplateDefinitionPayload),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task SetCreativeFeaturesAsync(
+        string templateId,
+        CreativeFeatureSet features,
+        CancellationToken cancellationToken = default)
+    {
+        var id = GraphApiClient.PathSegment(templateId);
+        var payload = new TemplateDefinitionPayload
+        {
+            // Nothing but the optimizations: the components stay exactly as Meta holds them,
+            // so this is not a content edit and needs no review.
+            DegreesOfFreedomSpec = CreativeFeatureMapping.ToSpec(features, nameof(features)),
+        };
+
+        var credentials = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+
+        await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Post,
+                    Path = id,
+                    Kind = GraphCallKind.Management,
+                    Operation = "templates.set_creative_features",
                     Content = GraphContent.Json(
                         payload,
                         WhatsAppJsonContext.Default.TemplateDefinitionPayload),

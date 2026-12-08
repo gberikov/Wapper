@@ -74,6 +74,11 @@ internal sealed class WebhookValue
     [JsonPropertyName("statuses")]
     public List<JsonElement>? Statuses { get; set; }
 
+    /// <inheritdoc cref="Messages" />
+    /// <remarks>Clicks on marketing messages sent through the Marketing Messages API.</remarks>
+    [JsonPropertyName("user_actions")]
+    public List<JsonElement>? UserActions { get; set; }
+
     [JsonPropertyName("errors")]
     public List<GraphError>? Errors { get; set; }
 
@@ -295,6 +300,51 @@ internal sealed class WebhookValue
 
     [JsonPropertyName("restriction_info")]
     public List<WebhookRestriction>? RestrictionInfo { get; set; }
+
+    /// <summary>
+    /// The account an <c>account_update</c> is about, when the entry it arrived in is not —
+    /// on <c>MM_LITE_TERMS_SIGNED</c> and the partner events, <c>entry.id</c> is a business.
+    /// </summary>
+    [JsonPropertyName("waba_info")]
+    public WebhookWabaInfo? WabaInfo { get; set; }
+}
+
+internal sealed class WebhookUserAction
+{
+    [JsonPropertyName("action_type")]
+    public string? ActionType { get; set; }
+
+    /// <summary>Unix seconds; a string in Meta's sample, kept raw so a number binds too.</summary>
+    [JsonPropertyName("timestamp")]
+    public JsonElement Timestamp { get; set; }
+
+    [JsonPropertyName("marketing_messages_link_click_data")]
+    public WebhookLinkClickData? LinkClick { get; set; }
+}
+
+internal sealed class WebhookLinkClickData
+{
+    [JsonPropertyName("click_component")]
+    public string? ClickComponent { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public string? ProductId { get; set; }
+
+    [JsonPropertyName("click_id")]
+    public string? ClickId { get; set; }
+
+    [JsonPropertyName("tracking_token")]
+    public string? TrackingToken { get; set; }
+}
+
+internal sealed class WebhookWabaInfo
+{
+    /// <summary>A string in every sample; kept raw so a number would not fail the bind.</summary>
+    [JsonPropertyName("waba_id")]
+    public JsonElement WabaId { get; set; }
+
+    [JsonPropertyName("owner_business_id")]
+    public JsonElement OwnerBusinessId { get; set; }
 }
 
 internal sealed class WebhookAlertInfo

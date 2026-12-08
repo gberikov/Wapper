@@ -1,3 +1,5 @@
+using Wapper.Templates;
+
 namespace Wapper.Accounts;
 
 /// <summary>A Meta app receiving a WhatsApp Business Account's webhooks.</summary>
@@ -45,4 +47,46 @@ public interface IWhatsAppAccountApi
 
     /// <summary>Stops this account's webhooks reaching the app.</summary>
     Task UnsubscribeAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the account's Marketing Messages API onboarding status, whether marketing
+    /// templates are switched off on the Cloud API, and its creative optimizations.
+    /// </summary>
+    Task<MarketingMessagesSettings> GetMarketingMessagesSettingsAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Switches marketing templates off on the Cloud API's <c>/messages</c>, or back on.
+    /// </summary>
+    /// <param name="disabled">
+    /// True to refuse marketing templates on <c>/messages</c> with
+    /// <see cref="WhatsAppErrorCodes.MarketingTemplatesDisabledOnCloudApi"/>; false restores
+    /// Meta's default.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Only set it once <see cref="MarketingMessagesSettings.OnboardingStatus"/> is
+    /// <see cref="MarketingMessagesOnboardingStatus.Onboarded"/>. Before that, a send through
+    /// the Marketing Messages API that would have fallen back to the Cloud API is refused with
+    /// the same error instead. Once set, a template whose category moved to marketing fails
+    /// loudly on <c>/messages</c> rather than quietly going out the old way — which is what
+    /// Meta's routing guidance relies on.
+    /// </remarks>
+    Task SetMarketingDisabledOnCloudApiAsync(
+        bool disabled,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sets the account-wide automatic creative optimizations.</summary>
+    /// <param name="features">
+    /// The optimizations to set — <see cref="CreativeFeatureSet.OptOutAll"/> to switch off
+    /// every one known. Keys left out keep their value at Meta.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Meta does not document whether the account or the template setting wins when they
+    /// disagree. An application that wants a template to look exactly as written sets both.
+    /// </remarks>
+    Task SetCreativeFeaturesAsync(
+        CreativeFeatureSet features,
+        CancellationToken cancellationToken = default);
 }

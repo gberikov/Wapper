@@ -207,6 +207,49 @@ public interface IMessagesApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Sends an approved marketing template through the Marketing Messages API
+    /// (<c>/marketing_messages</c>).
+    /// </summary>
+    /// <param name="to">Recipient, in international format without a leading plus.</param>
+    /// <param name="template">The template and its values, built as for <see cref="SendTemplateAsync"/>.</param>
+    /// <param name="productPolicy">
+    /// What happens when the account has not finished onboarding. Left unset, Meta falls back
+    /// to the Cloud API silently; <see cref="MarketingProductPolicy.Strict"/> fails instead.
+    /// </param>
+    /// <param name="shareMessageActivity">
+    /// Overrides, for this message, whether reads and clicks are shared with Meta to optimise
+    /// delivery. Left unset, the account's own setting applies.
+    /// </param>
+    /// <param name="callbackData">
+    /// Echoed back on this message's delivery statuses. Meta's request schema for this
+    /// endpoint does not list it, though its guide says the payload is the Cloud API's; left
+    /// unset, nothing is sent.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <remarks>
+    /// <para>
+    /// Meta stops taking marketing templates on <see cref="SendTemplateAsync"/> on 13 October
+    /// 2027 — at once for accounts created from 13 April 2027. This is where they go instead.
+    /// Only marketing templates are accepted: a utility or authentication one is refused with
+    /// <see cref="WhatsAppErrorCodes.OnlyMarketingTemplatesSupported"/> or
+    /// <see cref="WhatsAppErrorCodes.OnlyMarketingMessagesSupported"/>. Which endpoint a
+    /// template belongs to follows its latest category, which Meta can change after approval;
+    /// keeping track of it is the caller's job, and the sending guide shows how.
+    /// </para>
+    /// <para>
+    /// Paced and retried exactly like every other send, against the same phone number's
+    /// budgets.
+    /// </para>
+    /// </remarks>
+    Task<SentMessage> SendMarketingTemplateAsync(
+        string to,
+        TemplateMessage template,
+        MarketingProductPolicy? productPolicy = null,
+        bool? shareMessageActivity = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Marks a received message as read, putting the blue ticks on the customer's screen.
     /// </summary>
     /// <param name="messageId">The message that was read.</param>

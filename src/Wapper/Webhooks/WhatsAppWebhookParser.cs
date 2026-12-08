@@ -110,6 +110,13 @@ public static class WhatsAppWebhookParser
     /// a secret, and the signature still has to verify against it. A forged or unknown
     /// identifier can therefore only ever cause a refusal, never an acceptance.
     /// </para>
+    /// <para>
+    /// The scan is a heuristic for picking the secret, not a statement of whom the events
+    /// belong to: a forward scan cannot mirror the parser exactly, and on an entry carrying
+    /// <c>waba_info</c> it deliberately routes by that account instead of the entry. A host
+    /// with tenants on several apps therefore also has to check, once the body is parsed, that
+    /// no event names a tenant on another secret — as <c>MapWhatsAppWebhookForTenants</c> does.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<WhatsAppWebhookOrigin> ReadOrigins(ReadOnlySpan<byte> json)
     {
@@ -122,6 +129,12 @@ public static class WhatsAppWebhookParser
         var businessAccountId = string.Empty;
         var numbers = new List<string>();
 
+        // The accounts named in waba_info, and the depth of the waba_info object being read.
+        // On MM_LITE_TERMS_SIGNED and the partner events the entry id is a business portfolio,
+        // not an account any tenant is configured with; the account is named here instead.
+        var accounts = new List<string>();
+        var wabaInfoDepth = -1;
+
         try
         {
             while (reader.Read())
@@ -130,15 +143,31 @@ public static class WhatsAppWebhookParser
                     && entryDepth >= 0
                     && reader.CurrentDepth == entryDepth)
                 {
-                    Flush(origins, businessAccountId, numbers);
+                    if (accounts.Count == 0)
+                    {
+                        Flush(origins, businessAccountId, numbers);
+                    }
+
+                    foreach (var account in accounts)
+                    {
+                        Flush(origins, account, numbers);
+                    }
+
                     businessAccountId = string.Empty;
                     numbers.Clear();
+                    accounts.Clear();
 
                     if (origins.Count > MaxOrigins)
                     {
                         return [];
                     }
 
+                    continue;
+                }
+
+                if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == wabaInfoDepth)
+                {
+                    wabaInfoDepth = -1;
                     continue;
                 }
 
@@ -162,6 +191,34 @@ public static class WhatsAppWebhookParser
                 if (reader.CurrentDepth == entryDepth + 1 && reader.ValueTextEquals("id"u8))
                 {
                     businessAccountId = Value(ref reader) ?? string.Empty;
+                }
+                // Each branch below that reads ahead consumes the value in its body, never in
+                // its condition: a condition that moved the reader and then failed would hand
+                // the next branch a value token instead of a property name — which throws on a
+                // number, and on a string that reads "phone_number_id" hides the number after
+                // it from this scan while the parser still sees it.
+                else if (reader.ValueTextEquals("waba_info"u8))
+                {
+                    if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        wabaInfoDepth = reader.CurrentDepth;
+                    }
+                }
+                else if (wabaInfoDepth >= 0
+                    && reader.CurrentDepth == wabaInfoDepth + 1
+                    && reader.ValueTextEquals("waba_id"u8))
+                {
+                    if (Value(ref reader) is { Length: > 0 } account
+                        && !accounts.Contains(account, StringComparer.Ordinal))
+                    {
+                        // Capped like the numbers: a delivery naming this many is not Meta's.
+                        if (accounts.Count == MaxOrigins)
+                        {
+                            return [];
+                        }
+
+                        accounts.Add(account);
+                    }
                 }
                 else if (reader.ValueTextEquals("phone_number_id"u8)
                     && Value(ref reader) is { Length: > 0 } number
@@ -505,6 +562,15 @@ public static class WhatsAppWebhookParser
                 ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
         }
 
+        foreach (var item in value.UserActions ?? [])
+        {
+            var action = Bind(item, WhatsAppJsonContext.Default.WebhookUserAction);
+
+            events.Add(
+                (WhatsAppEvent?)(action is null ? null : ToEvent(action, phoneNumberId, display, businessAccountId, entryTime))
+                ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
+        }
+
         foreach (var error in value.Errors ?? [])
         {
             events.Add(new WebhookError
@@ -564,7 +630,11 @@ public static class WhatsAppWebhookParser
 
         return new AccountUpdated
         {
-            BusinessAccountId = businessAccountId,
+            // The account the event is about. On MM_LITE_TERMS_SIGNED and the partner events
+            // the entry is a business portfolio, and the account is named in waba_info.
+            BusinessAccountId = Identifier(value.WabaInfo?.WabaId) ?? businessAccountId,
+            EntryId = businessAccountId,
+            OwnerBusinessId = Identifier(value.WabaInfo?.OwnerBusinessId),
             Timestamp = entryTime,
             Event = ParseAccountEvent(value.Event),
             RawEvent = value.Event,
@@ -588,6 +658,14 @@ public static class WhatsAppWebhookParser
         };
     }
 
+    /// <summary>An identifier Meta writes as a string, accepted as a number too.</summary>
+    private static string? Identifier(JsonElement? value) => value?.ValueKind switch
+    {
+        JsonValueKind.String when value.Value.GetString() is { Length: > 0 } text => text,
+        JsonValueKind.Number => value.Value.GetRawText(),
+        _ => null,
+    };
+
     /// <summary>Reads a string property, or nothing when it is absent or not a string.</summary>
     private static string? Property(JsonElement value, string name) =>
         value.TryGetProperty(name, out var property) ? Text(property) : null;
@@ -608,6 +686,7 @@ public static class WhatsAppWebhookParser
         "PHONE_NUMBER_QUALITY_UPDATE" => AccountUpdateEvent.PhoneNumberQualityUpdate,
         "PARTNER_ADDED" => AccountUpdateEvent.PartnerAdded,
         "PARTNER_REMOVED" => AccountUpdateEvent.PartnerRemoved,
+        "MM_LITE_TERMS_SIGNED" => AccountUpdateEvent.MarketingMessagesTermsSigned,
         _ => AccountUpdateEvent.Unknown,
     };
 
@@ -1219,6 +1298,49 @@ public static class WhatsAppWebhookParser
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A click on a marketing message, or nothing when the action is of another type — which
+    /// is then reported with its body.
+    /// </summary>
+    private static MarketingLinkClicked? ToEvent(
+        WebhookUserAction action,
+        string phoneNumberId,
+        string? display,
+        string businessAccountId,
+        DateTimeOffset entryTime)
+    {
+        if (action.ActionType != "marketing_messages_link_click")
+        {
+            return null;
+        }
+
+        var click = action.LinkClick;
+
+        return new MarketingLinkClicked
+        {
+            PhoneNumberId = phoneNumberId,
+            BusinessAccountId = businessAccountId,
+            DisplayPhoneNumber = display,
+            Timestamp = action.Timestamp.ValueKind switch
+            {
+                JsonValueKind.String => TryTimestamp(action.Timestamp.GetString()),
+                JsonValueKind.Number when action.Timestamp.TryGetInt64(out var seconds) =>
+                    DateTimeOffset.FromUnixTimeSeconds(seconds),
+                _ => null,
+            } ?? entryTime,
+            Component = click?.ClickComponent switch
+            {
+                "cta" => MarketingClickComponent.CallToAction,
+                "body" => MarketingClickComponent.Body,
+                _ => MarketingClickComponent.Unknown,
+            },
+            RawComponent = click?.ClickComponent,
+            ClickId = click?.ClickId,
+            ProductId = click?.ProductId,
+            TrackingToken = click?.TrackingToken,
+        };
     }
 
     private static DateTimeOffset? TryTimestamp(string? timestamp) =>

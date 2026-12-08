@@ -39,6 +39,53 @@ public class AccountWebhookTests
     }
 
     [Fact]
+    public void Accepted_Marketing_Messages_API_terms_name_the_account_from_waba_info()
+    {
+        // Meta's sample, verbatim: the entry is a business portfolio, the account is in
+        // waba_info.
+        var events = WhatsAppWebhookParser.Parse("""
+            {"object":"whatsapp_business_account","entry":[{"id":"2949482758682047","time":1744823932,
+              "changes":[{"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+                "waba_info":{"owner_business_id":"2329417887457253","waba_id":"980198427658004"}}}]}]}
+            """);
+
+        var update = Assert.IsType<AccountUpdated>(Assert.Single(events));
+
+        Assert.Equal(AccountUpdateEvent.MarketingMessagesTermsSigned, update.Event);
+        Assert.Equal("980198427658004", update.BusinessAccountId);
+        Assert.Equal("2329417887457253", update.OwnerBusinessId);
+        Assert.Equal("2949482758682047", update.EntryId);
+    }
+
+    [Fact]
+    public void A_partner_event_names_the_customer_account_the_same_way()
+    {
+        var events = WhatsAppWebhookParser.Parse("""
+            {"object":"whatsapp_business_account","entry":[{"id":"2949482758682047","time":1744823932,
+              "changes":[{"field":"account_update","value":{"event":"PARTNER_ADDED",
+                "waba_info":{"waba_id":"980198427658004","owner_business_id":"2329417887457253",
+                             "solution_id":"1715120619246906"}}}]}]}
+            """);
+
+        var update = Assert.IsType<AccountUpdated>(Assert.Single(events));
+
+        Assert.Equal(AccountUpdateEvent.PartnerAdded, update.Event);
+        Assert.Equal("980198427658004", update.BusinessAccountId);
+        Assert.Equal("2949482758682047", update.EntryId);
+    }
+
+    [Fact]
+    public void An_update_without_waba_info_keeps_the_entry_as_its_account()
+    {
+        var update = Assert.IsType<AccountUpdated>(Assert.Single(WhatsAppWebhookParser.Parse(
+            Delivery("""{"event":"ACCOUNT_DELETED"}"""))));
+
+        Assert.Equal("102290129340398", update.BusinessAccountId);
+        Assert.Equal("102290129340398", update.EntryId);
+        Assert.Null(update.OwnerBusinessId);
+    }
+
+    [Fact]
     public void A_number_sent_as_an_object_is_read()
     {
         // The same field, the other shape. Both are live, and reading only one of them throws

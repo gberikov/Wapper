@@ -28,7 +28,10 @@ public interface IWhatsAppTenantClient
     /// <summary>Reading the business phone numbers of the account.</summary>
     IPhoneNumbersApi PhoneNumbers { get; }
 
-    /// <summary>The account itself: which app receives its webhooks.</summary>
+    /// <summary>
+    /// The account itself: which app receives its webhooks, and its Marketing Messages API
+    /// settings.
+    /// </summary>
     IWhatsAppAccountApi Account { get; }
 
     /// <summary>Reading and editing the profile shown behind the phone number.</summary>

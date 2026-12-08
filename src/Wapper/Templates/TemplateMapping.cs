@@ -21,8 +21,15 @@ internal static class TemplateMapping
             AllowCategoryChange = allowCategoryChange,
             MessageSendTtlSeconds = template.TimeToLive is { } ttl ? (int)ttl.TotalSeconds : null,
             Components = ToComponents(template),
+            DegreesOfFreedomSpec = CreativeFeatures(template),
         };
     }
+
+    /// <summary>The optimizations to send with a template, when it says any.</summary>
+    public static System.Text.Json.JsonElement? CreativeFeatures(Template template) =>
+        template.CreativeFeatures is { } features
+            ? CreativeFeatureMapping.ToSpec(features, nameof(template))
+            : null;
 
     /// <summary>The components alone, which is all an edit is allowed to send.</summary>
     public static List<TemplateComponentDefinitionPayload> ToComponents(Template template)
@@ -163,6 +170,9 @@ internal static class TemplateMapping
             PreviousCategory = ParseCategory(payload.PreviousCategory),
             UnknownComponents = unknown ?? [],
             UnknownComponentsJson = unknownJson ?? [],
+            CreativeFeatures = payload.DegreesOfFreedomSpec is { ValueKind: System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array } spec
+                ? CreativeFeatureMapping.FromSpec(spec)
+                : null,
         };
     }
 

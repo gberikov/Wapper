@@ -71,6 +71,19 @@ public interface ITemplatesApi
     Task<Template> GetAsync(string templateId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the ad, ad set, campaign and ad account Meta linked a marketing template to, for
+    /// the Marketing API's Insights endpoint.
+    /// </summary>
+    /// <param name="templateId">Which template.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// A call of its own rather than part of <see cref="GetAsync"/>: the fields exist only once
+    /// the account is onboarded to the Marketing Messages API, and asking for them with every
+    /// template read would put every read at the mercy of that.
+    /// </remarks>
+    Task<TemplateAdLinks> GetAdLinksAsync(string templateId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Uploads the sample image, video or document a media header is reviewed with, and
     /// returns the handle to build the header from.
     /// </summary>
@@ -138,6 +151,28 @@ public interface ITemplatesApi
     Task UpdateAsync(
         string templateId,
         Template template,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets which automatic creative optimizations Meta may apply to a template, leaving its
+    /// content alone.
+    /// </summary>
+    /// <param name="templateId">Which template.</param>
+    /// <param name="features">
+    /// The optimizations to set — <see cref="CreativeFeatureSet.OptOutAll"/> to switch off
+    /// every one known. Keys left out, and keys read back as
+    /// <see cref="CreativeFeatureEnrollment.Unknown"/>, keep their value at Meta.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Sends only <c>degrees_of_freedom_spec</c>, so unlike <see cref="UpdateAsync"/> it does
+    /// not replace the components, does not send an approved template back through review,
+    /// and works on a template whose components this library cannot model. The optimizations
+    /// only ever apply to sends through the Marketing Messages API.
+    /// </remarks>
+    Task SetCreativeFeaturesAsync(
+        string templateId,
+        CreativeFeatureSet features,
         CancellationToken cancellationToken = default);
 
     /// <summary>
