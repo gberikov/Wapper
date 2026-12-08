@@ -296,6 +296,32 @@ public class AnalyticsApiTests
     }
 
     [Fact]
+    public async Task Max_price_marketing_is_a_category_of_its_own_both_ways()
+    {
+        // Billed separately from rate-card marketing since November 2026.
+        var (analytics, handler) = Create("""
+            {"pricing_analytics":{"data":[{"data_points":[
+              {"start":1748761200,"end":1748847600,"pricing_category":"MARKETING_LITE_DYNAMIC","volume":1,"cost":10}]}]}}
+            """);
+
+        var result = await analytics.GetPricingAsync(
+            new PricingAnalyticsQuery
+            {
+                Start = Start,
+                End = End,
+                Granularity = AnalyticsGranularity.Day,
+                Categories = [PricingCategory.MarketingLiteDynamic],
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(PricingCategory.MarketingLiteDynamic, Assert.Single(result.DataPoints).Category);
+        Assert.Contains(
+            "MARKETING_LITE_DYNAMIC",
+            Uri.UnescapeDataString(Assert.Single(handler.Requests).RequestUri!.Query),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Template_analytics_is_an_edge_with_ordinary_query_parameters()
     {
         var (analytics, handler) = Create("""{"data":[]}""");

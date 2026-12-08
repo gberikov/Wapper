@@ -94,6 +94,28 @@ public class ErrorClassificationTests
     }
 
     [Theory]
+    [InlineData(WhatsAppErrorCodes.OnlyMarketingTemplatesSupported, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.OnlyMarketingMessagesSupported, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.MarketingTemplatesDisabledOnCloudApi, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.MaxPriceTemplateNotSupportedOnCloudApi, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.MaxPriceNotSupportedInRecipientCountry, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.BusinessScopedUserIdNotSupported, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.TemplateValidationError, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.TemplateUnavailable, WhatsAppFailureKind.RequestRejected)]
+    [InlineData(WhatsAppErrorCodes.TemplateSyncing, WhatsAppFailureKind.RateLimited)]
+    [InlineData(WhatsAppErrorCodes.MarketingMessageNotDelivered, WhatsAppFailureKind.RateLimited)]
+    public void Marketing_Messages_API_codes_are_never_retried(int code, WhatsAppFailureKind expected)
+    {
+        // Switching endpoints on a category mismatch is the caller's routing decision; a
+        // syncing template needs minutes, not a backoff.
+        var failure = new WhatsAppError { Code = code }.Classify();
+
+        Assert.Equal(expected, failure.Kind);
+        Assert.False(failure.CanRetry);
+        Assert.False(ThrottlePolicy.ShouldRetry(new WhatsAppError { Code = code }, out _));
+    }
+
+    [Theory]
     [InlineData(WhatsAppErrorCodes.MessageThroughputReached)]
     [InlineData(WhatsAppErrorCodes.PerUserMarketingLimitReached)]
     [InlineData(WhatsAppErrorCodes.BusinessEligibilityPaymentIssue)]

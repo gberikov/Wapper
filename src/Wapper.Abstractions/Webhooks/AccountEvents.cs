@@ -58,6 +58,17 @@ public enum AccountUpdateEvent
 
     /// <summary>The account was unshared from a Solution Partner.</summary>
     PartnerRemoved,
+
+    /// <summary>
+    /// The business accepted the Marketing Messages API terms: the account may now send
+    /// marketing templates through <c>SendMarketingTemplateAsync</c>.
+    /// </summary>
+    /// <remarks>
+    /// Meta sends one per account in the business portfolio. The account is
+    /// <see cref="WhatsAppEvent.BusinessAccountId"/>; the portfolio is
+    /// <see cref="AccountUpdated.OwnerBusinessId"/>.
+    /// </remarks>
+    MarketingMessagesTermsSigned,
 }
 
 /// <summary>Something an account may no longer do, and until when.</summary>
@@ -95,6 +106,23 @@ public sealed record AccountUpdated : WhatsAppEvent
 {
     /// <summary>What happened.</summary>
     public AccountUpdateEvent Event { get; init; }
+
+    /// <summary>
+    /// The <c>entry.id</c> the event arrived under, exactly as sent.
+    /// </summary>
+    /// <remarks>
+    /// Usually the same as <see cref="WhatsAppEvent.BusinessAccountId"/>. On
+    /// <see cref="AccountUpdateEvent.MarketingMessagesTermsSigned"/> and the partner events
+    /// Meta puts a business portfolio here and names the account in <c>waba_info</c>, which
+    /// is what <see cref="WhatsAppEvent.BusinessAccountId"/> is taken from.
+    /// </remarks>
+    public string EntryId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The business portfolio that owns the account, when Meta said — on the terms and the
+    /// partner events.
+    /// </summary>
+    public string? OwnerBusinessId { get; init; }
 
     /// <summary>The raw event string, in case Meta sent one this library does not know.</summary>
     public string? RawEvent { get; init; }

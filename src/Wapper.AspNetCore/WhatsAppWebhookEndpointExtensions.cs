@@ -181,7 +181,82 @@ public static class WhatsAppWebhookEndpointExtensions
                 .ConfigureAwait(false);
         }
 
+        if (tenant is null
+            && await NamesForeignTenantAsync(context, events, secret, logger).ConfigureAwait(false))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         return await DispatchAsync(context, events, logger).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether any parsed event names a tenant whose app secret is not the one the delivery
+    /// was verified with.
+    /// </summary>
+    /// <remarks>
+    /// The secret was picked by a forward scan of the unverified body, which cannot mirror the
+    /// parser exactly. Without this check a tenant holding its own app secret could sign a
+    /// body the scan routes to itself while the parser attributes an event to another tenant.
+    /// An identifier that resolves to no tenant is let through: it belongs to nobody here,
+    /// and a business portfolio on <c>MM_LITE_TERMS_SIGNED</c> is exactly that.
+    /// </remarks>
+    private static async Task<bool> NamesForeignTenantAsync(
+        HttpContext context,
+        IReadOnlyList<WhatsAppEvent> events,
+        WebhookSecret verified,
+        ILogger logger)
+    {
+        var resolver = context.RequestServices.GetRequiredService<IWhatsAppWebhookTenantResolver>();
+        var checkedOrigins = new HashSet<WhatsAppWebhookOrigin>();
+
+        foreach (var notification in events)
+        {
+            if (await IsForeignAsync(new(notification.PhoneNumberId, string.Empty)).ConfigureAwait(false)
+                || await IsForeignAsync(new(null, notification.BusinessAccountId)).ConfigureAwait(false)
+                || (notification is AccountUpdated { EntryId: var entryId }
+                    && await IsForeignAsync(new(null, entryId)).ConfigureAwait(false)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        async Task<bool> IsForeignAsync(WhatsAppWebhookOrigin origin)
+        {
+            if (string.IsNullOrEmpty(origin.PhoneNumberId) && string.IsNullOrEmpty(origin.BusinessAccountId))
+            {
+                return false;
+            }
+
+            if (!checkedOrigins.Add(origin))
+            {
+                return false;
+            }
+
+            var owner = await resolver.ResolveAsync(origin, context.RequestAborted).ConfigureAwait(false);
+
+            if (owner is null || string.Equals(owner, verified.Tenant, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var secret = Secret(context, owner, logger);
+
+            if (string.Equals(secret.AppSecret, verified.AppSecret, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            logger.LogWarning(
+                "A webhook delivery verified for tenant '{Verified}' carried an event for tenant " +
+                "'{Other}', which is on a different Meta app. It was rejected.",
+                verified.Tenant,
+                owner);
+
+            return true;
+        }
     }
 
     /// <summary>

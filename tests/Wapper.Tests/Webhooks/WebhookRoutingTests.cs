@@ -27,6 +27,36 @@ public class WebhookRoutingTests
     }
 
     [Fact]
+    public void An_account_named_in_waba_info_replaces_the_portfolio_on_the_entry()
+    {
+        // MM_LITE_TERMS_SIGNED and the partner events: the entry is a business portfolio no
+        // tenant is configured with, so routing by it alone would refuse the delivery.
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"2949482758682047","changes":[
+              {"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+               "waba_info":{"owner_business_id":"2329417887457253","waba_id":"980198427658004"}}}]}]}
+            """;
+
+        var origin = Assert.Single(WhatsAppWebhookParser.ReadOrigins(Encoding.UTF8.GetBytes(Body)));
+
+        Assert.Null(origin.PhoneNumberId);
+        Assert.Equal("980198427658004", origin.BusinessAccountId);
+    }
+
+    [Fact]
+    public void A_waba_id_outside_waba_info_routes_nothing()
+    {
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"102290129340398","changes":[
+              {"field":"account_update","value":{"event":"X","other":{"waba_id":"elsewhere"}}}]}]}
+            """;
+
+        var origin = Assert.Single(WhatsAppWebhookParser.ReadOrigins(Encoding.UTF8.GetBytes(Body)));
+
+        Assert.Equal("102290129340398", origin.BusinessAccountId);
+    }
+
+    [Fact]
     public void An_account_level_delivery_names_only_its_account()
     {
         // A template verdict carries no metadata block at all. Without this the account-level
