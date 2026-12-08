@@ -1,15 +1,20 @@
 using Wapper.Internal;
+using Wapper.Templates;
 
 namespace Wapper.Accounts;
 
 /// <summary>One tenant's WhatsApp Business Account.</summary>
 internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) : IWhatsAppAccountApi
 {
+    /// <summary>The account fields the Marketing Messages API settings are read from.</summary>
+    private const string MarketingMessagesFields =
+        "marketing_messages_onboarding_status,disable_marketing_messages_on_cloud_api,degrees_of_freedom_spec";
+
     public async Task<IReadOnlyList<SubscribedApp>> GetSubscribedAppsAsync(
         CancellationToken cancellationToken = default)
     {
         var response = await client.SendAsync(
-                await RequestAsync(HttpMethod.Get, "account.get_subscribed_apps", cancellationToken)
+                await RequestAsync(HttpMethod.Get, "subscribed_apps", "account.get_subscribed_apps", cancellationToken)
                     .ConfigureAwait(false),
                 WhatsAppJsonContext.Default.SubscribedAppListResponse,
                 cancellationToken)
@@ -31,20 +36,104 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
 
     public async Task SubscribeAsync(CancellationToken cancellationToken = default) =>
         await client.SendAsync(
-                await RequestAsync(HttpMethod.Post, "account.subscribe", cancellationToken)
+                await RequestAsync(HttpMethod.Post, "subscribed_apps", "account.subscribe", cancellationToken)
                     .ConfigureAwait(false),
                 cancellationToken)
             .ConfigureAwait(false);
 
     public async Task UnsubscribeAsync(CancellationToken cancellationToken = default) =>
         await client.SendAsync(
-                await RequestAsync(HttpMethod.Delete, "account.unsubscribe", cancellationToken)
+                await RequestAsync(HttpMethod.Delete, "subscribed_apps", "account.unsubscribe", cancellationToken)
                     .ConfigureAwait(false),
                 cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<MarketingMessagesSettings> GetMarketingMessagesSettingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var response = await client.SendAsync(
+                await RequestAsync(
+                        HttpMethod.Get,
+                        $"?fields={MarketingMessagesFields}",
+                        "account.get_marketing_messages_settings",
+                        cancellationToken)
+                    .ConfigureAwait(false),
+                WhatsAppJsonContext.Default.MarketingMessagesSettingsPayload,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return new MarketingMessagesSettings
+        {
+            OnboardingStatus = response.OnboardingStatus?.ToUpperInvariant() switch
+            {
+                "ELIGIBLE" => MarketingMessagesOnboardingStatus.Eligible,
+                "ONBOARDED" => MarketingMessagesOnboardingStatus.Onboarded,
+                "PENDING_VALID_PAYMENT_METHOD" => MarketingMessagesOnboardingStatus.PendingValidPaymentMethod,
+                "PENDING_INTERNAL_SETUP" => MarketingMessagesOnboardingStatus.PendingInternalSetup,
+                "INELIGIBLE_ON_BEHALF_OF_WABA" => MarketingMessagesOnboardingStatus.IneligibleOnBehalfOfWaba,
+                "INELIGIBLE_INACTIVE_OR_RESTRICTED" => MarketingMessagesOnboardingStatus.IneligibleInactiveOrRestricted,
+                "INELIGIBLE_COUNTRY_NOT_SUPPORTED" => MarketingMessagesOnboardingStatus.IneligibleCountryNotSupported,
+                "INELIGIBLE_USING_WHATSAPP_BUSINESS_APP" => MarketingMessagesOnboardingStatus.IneligibleUsingWhatsAppBusinessApp,
+                _ => MarketingMessagesOnboardingStatus.Unknown,
+            },
+            RawOnboardingStatus = response.OnboardingStatus,
+            MarketingDisabledOnCloudApi = response.DisableMarketingMessagesOnCloudApi,
+            CreativeFeatures = response.DegreesOfFreedomSpec is { ValueKind: System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array } spec
+                ? CreativeFeatureMapping.FromSpec(spec)
+                : CreativeFeatureSet.Empty,
+        };
+    }
+
+    public Task SetMarketingDisabledOnCloudApiAsync(
+        bool disabled,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(
+            new MarketingMessagesSettingsPayload { DisableMarketingMessagesOnCloudApi = disabled },
+            "account.set_marketing_disabled_on_cloud_api",
+            cancellationToken);
+
+    public Task SetCreativeFeaturesAsync(
+        CreativeFeatureSet features,
+        CancellationToken cancellationToken = default) =>
+        WriteAsync(
+            new MarketingMessagesSettingsPayload
+            {
+                // Checked before the call, so an empty set is refused rather than sent.
+                DegreesOfFreedomSpec = CreativeFeatureMapping.ToSpec(features, nameof(features)),
+            },
+            "account.set_creative_features",
+            cancellationToken);
+
+    private async Task WriteAsync(
+        MarketingMessagesSettingsPayload payload,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        var request = await RequestAsync(HttpMethod.Post, string.Empty, operation, cancellationToken)
+            .ConfigureAwait(false);
+
+        // The account answers with its id, which says nothing the caller does not know.
+        await client.SendAsync(
+                request with
+                {
+                    Content = GraphContent.Json(
+                        payload,
+                        WhatsAppJsonContext.Default.MarketingMessagesSettingsPayload),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="edge">
+    /// What follows the account id: an edge such as <c>subscribed_apps</c>, a query starting
+    /// with <c>?</c>, or nothing for the account itself.
+    /// </param>
+    /// <param name="operation">The span name.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
     private async Task<GraphRequest> RequestAsync(
         HttpMethod method,
+        string edge,
         string operation,
         CancellationToken cancellationToken)
     {
@@ -57,7 +146,7 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
             Tenant = tenant,
             Credentials = credentials,
             Method = method,
-            Path = $"{accountId}/subscribed_apps",
+            Path = edge.Length == 0 || edge[0] == '?' ? $"{accountId}{edge}" : $"{accountId}/{edge}",
             Kind = GraphCallKind.Management,
             Operation = operation,
         };

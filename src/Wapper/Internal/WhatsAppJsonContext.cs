@@ -49,6 +49,7 @@ namespace Wapper.Internal;
 [JsonSerializable(typeof(MediaIdResponse))]
 [JsonSerializable(typeof(MediaInfoResponse))]
 [JsonSerializable(typeof(SubscribedAppListResponse))]
+[JsonSerializable(typeof(MarketingMessagesSettingsPayload))]
 [JsonSerializable(typeof(BusinessEncryptionResponse))]
 [JsonSerializable(typeof(SuccessResponse))]
 [JsonSerializable(typeof(Dictionary<string, List<BusinessUseCaseUsage>>), TypeInfoPropertyName = "DictionaryStringListBusinessUseCaseUsage")]

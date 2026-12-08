@@ -4,6 +4,7 @@ using Wapper.Accounts;
 using Wapper.Internal;
 using Wapper.PhoneNumbers;
 using Wapper.RateLimiting;
+using Wapper.Templates;
 using Wapper.Tests.Fakes;
 
 namespace Wapper.Tests.Accounts;
@@ -117,6 +118,91 @@ public class AccountApiTests
         });
 
         Assert.NotNull(services.BuildServiceProvider().GetRequiredService<IWhatsAppAccountApi>());
+    }
+
+    [Fact]
+    public async Task Marketing_messages_settings_are_read_in_one_call()
+    {
+        // The account shape Meta documents for degrees_of_freedom_spec, which is neither the
+        // shape a template reads back in nor the one it is written in.
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """
+            {"marketing_messages_onboarding_status":"ONBOARDED",
+             "disable_marketing_messages_on_cloud_api":true,
+             "degrees_of_freedom_spec":{"data":[{"creative_features_spec":[
+               {"image_touchups":"OPT_IN","text_formatting_optimization":"OPT_OUT"}]}]},
+             "id":"102290129340398"}
+            """);
+
+        var settings = await CreateAccount(handler)
+            .GetMarketingMessagesSettingsAsync(TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/102290129340398?fields=marketing_messages_onboarding_status," +
+            "disable_marketing_messages_on_cloud_api,degrees_of_freedom_spec",
+            request.RequestUri!.AbsoluteUri);
+
+        Assert.Equal(MarketingMessagesOnboardingStatus.Onboarded, settings.OnboardingStatus);
+        Assert.True(settings.MarketingDisabledOnCloudApi);
+        Assert.Equal(CreativeFeatureEnrollment.OptIn, settings.CreativeFeatures.Features[CreativeFeature.ImageTouchups]);
+        Assert.Equal(
+            CreativeFeatureEnrollment.OptOut,
+            settings.CreativeFeatures.Features[CreativeFeature.TextFormattingOptimization]);
+    }
+
+    [Fact]
+    public async Task An_onboarding_status_Meta_added_later_keeps_its_name()
+    {
+        var handler = StubHttpMessageHandler.Returning(
+            HttpStatusCode.OK,
+            """{"marketing_messages_onboarding_status":"PENDING_SOMETHING_NEW","id":"1"}""");
+
+        var settings = await CreateAccount(handler)
+            .GetMarketingMessagesSettingsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(MarketingMessagesOnboardingStatus.Unknown, settings.OnboardingStatus);
+        Assert.Equal("PENDING_SOMETHING_NEW", settings.RawOnboardingStatus);
+        Assert.Null(settings.MarketingDisabledOnCloudApi);
+        Assert.Empty(settings.CreativeFeatures.Features);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Marketing_on_the_Cloud_API_is_switched_on_the_account_itself(bool disabled)
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """{"id":"102290129340398"}""");
+
+        await CreateAccount(handler).SetMarketingDisabledOnCloudApiAsync(
+            disabled,
+            TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("https://graph.facebook.com/v26.0/102290129340398", request.RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            $$"""{"disable_marketing_messages_on_cloud_api":{{(disabled ? "true" : "false")}}}""",
+            Assert.Single(handler.Bodies));
+    }
+
+    [Fact]
+    public async Task Account_creative_features_are_written_as_the_map_Meta_takes()
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """{"id":"102290129340398"}""");
+
+        await CreateAccount(handler).SetCreativeFeaturesAsync(
+            CreativeFeatureSet.OptOutAll(),
+            TestContext.Current.CancellationToken);
+
+        using var body = System.Text.Json.JsonDocument.Parse(Assert.Single(handler.Bodies)!);
+        var spec = body.RootElement.GetProperty("degrees_of_freedom_spec").GetProperty("creative_features_spec");
+        Assert.Equal(
+            "OPT_OUT",
+            spec.GetProperty(CreativeFeature.ProductExtensions).GetProperty("enroll_status").GetString());
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/102290129340398",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
     }
 
     private static IWhatsAppAccountApi CreateAccount(

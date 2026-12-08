@@ -28,6 +28,23 @@ internal sealed class SubscribedAppDataPayload
     public string? Link { get; set; }
 }
 
+/// <summary>
+/// The Marketing Messages API fields of a business account, read from
+/// <c>GET /{waba}?fields=…</c> and written to <c>POST /{waba}</c>.
+/// </summary>
+internal sealed class MarketingMessagesSettingsPayload
+{
+    [JsonPropertyName("marketing_messages_onboarding_status")]
+    public string? OnboardingStatus { get; set; }
+
+    [JsonPropertyName("disable_marketing_messages_on_cloud_api")]
+    public bool? DisableMarketingMessagesOnCloudApi { get; set; }
+
+    /// <summary>Kept as JSON; <c>CreativeFeatureMapping</c> reads and writes its shapes.</summary>
+    [JsonPropertyName("degrees_of_freedom_spec")]
+    public System.Text.Json.JsonElement? DegreesOfFreedomSpec { get; set; }
+}
+
 /// <summary>Wire shape of a phone number's business encryption key.</summary>
 /// <remarks>Wrapped in a one-element array, like the business profile.</remarks>
 internal sealed class BusinessEncryptionResponse
