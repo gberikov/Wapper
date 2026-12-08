@@ -52,7 +52,25 @@ public static class CreativeFeature
     /// <summary>Reformats the text — spacing, bold phrases — without changing the words.</summary>
     public const string TextFormattingOptimization = "text_formatting_optimization";
 
-    /// <summary>Every key above, in the order Meta documents them.</summary>
+    /// <summary>
+    /// Turns promotional phrases in the body into links to the call to action, and shortens
+    /// or formats the links already there.
+    /// </summary>
+    public const string HyperlinkFormatting = "hyperlink_formatting";
+
+    /// <summary>Pads the header image with colour to bring it to a better aspect ratio.</summary>
+    public const string ImageBanner = "image_banner";
+
+    /// <summary>Appends a card with the business profile after a single-image message.</summary>
+    public const string ImageEndCard = "image_end_card";
+
+    /// <summary>Rewrites the call-to-action button text to match the message.</summary>
+    public const string DynamicCtaText = "dynamic_cta_text";
+
+    /// <summary>
+    /// Every key above, in the order Meta returns them on a template read. The last four are
+    /// not in Meta's reference yet: they were read back from live templates in December 2026.
+    /// </summary>
     public static IReadOnlyList<string> Known { get; } =
     [
         ImageBrightnessAndContrast,
@@ -65,6 +83,10 @@ public static class CreativeFeature
         TextExtractionForTapTarget,
         ProductExtensions,
         TextFormattingOptimization,
+        HyperlinkFormatting,
+        ImageBanner,
+        ImageEndCard,
+        DynamicCtaText,
     ];
 }
 

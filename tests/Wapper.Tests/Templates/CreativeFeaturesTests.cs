@@ -125,6 +125,31 @@ public class CreativeFeaturesTests
     }
 
     [Fact]
+    public async Task Every_key_on_a_live_template_read_is_known_so_opting_out_covers_it()
+    {
+        // The keys and their order as Meta returned them on a live marketing template in
+        // December 2026: four more than its reference lists. A key missing from Known is one
+        // OptOutAll would leave switched on.
+        string[] live =
+        [
+            "IMAGE_BRIGHTNESS_AND_CONTRAST", "IMAGE_TOUCHUPS", "ADD_TEXT_OVERLAY", "IMAGE_ANIMATION",
+            "IMAGE_BACKGROUND_GEN", "AUTO_PROMOTION_TAG", "TEXT_EXTRACTION_FOR_HEADLINE",
+            "TEXT_EXTRACTION_FOR_TAP_TARGET", "PRODUCT_EXTENSIONS", "TEXT_FORMATTING_OPTIMIZATION",
+            "HYPERLINK_FORMATTING", "IMAGE_BANNER", "IMAGE_END_CARD", "DYNAMIC_CTA_TEXT",
+        ];
+        var spec = string.Join(',', live.Select(k => $$$"""{"key":"{{{k}}}","value":{"enroll_status":"OPT_IN"}}"""));
+        var (templates, _) = Create($$$"""
+            {"id":"1","name":"invitation","language":"ru","category":"MARKETING","status":"APPROVED",
+             "components":[{"type":"BODY","text":"Hi"}],
+             "degrees_of_freedom_spec":{"creative_features_spec":[{{{spec}}}]}}
+            """);
+
+        var template = await templates.GetAsync("1", TestContext.Current.CancellationToken);
+
+        Assert.Equal(CreativeFeature.Known, template.CreativeFeatures!.Features.Keys);
+    }
+
+    [Fact]
     public async Task Ad_links_are_read_on_their_own()
     {
         var (templates, handler) = Create("""
