@@ -41,6 +41,7 @@ builder.Services.AddWhatsAppWebhookHandler<Recorder<TextMessage>, TextMessage>(S
 builder.Services.AddWhatsAppWebhookHandler<Recorder<UnknownMessage>, UnknownMessage>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<UnknownEvent>, UnknownEvent>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<TemplateCategoryChanged>, TemplateCategoryChanged>(ServiceLifetime.Singleton);
+builder.Services.AddWhatsAppWebhookHandler<Recorder<AccountUpdated>, AccountUpdated>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<WhatsAppEvent>, WhatsAppEvent>(ServiceLifetime.Singleton);
 
 var app = builder.Build();
@@ -87,6 +88,20 @@ try
     var forged = await PostAsync(http, Delivery, Sign(Delivery, "somebody-else"));
     Check(forged == HttpStatusCode.Forbidden, $"forged signature is refused ({forged})");
 
+    // The Marketing Messages API terms: the entry is a business portfolio, and the account
+    // the delivery is routed and reported by is the one in waba_info.
+    const string Terms = """
+        {"object":"whatsapp_business_account","entry":[{"id":"2949482758682047","time":1744823932,"changes":[
+          {"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+            "waba_info":{"owner_business_id":"2329417887457253","waba_id":"102290129340398"}}}]}]}
+        """;
+
+    var terms = await PostAsync(http, Terms, Sign(Terms, AppSecret));
+    Check(terms == HttpStatusCode.OK, $"terms delivery is routed by waba_info ({terms})");
+    Check(seen.Of<AccountUpdated>().SingleOrDefault() is
+        { Event: AccountUpdateEvent.MarketingMessagesTermsSigned, BusinessAccountId: "102290129340398" },
+        "accepted terms are typed");
+
     // 3. Sending through the client: credentials from options, the limiter, the transport
     //    and the source-generated response.
     var client = app.Services.GetRequiredService<IWhatsAppClient>();
@@ -94,6 +109,15 @@ try
     Check(sent.Id == "wamid.SMOKE", $"send returns the id the API gave ({sent.Id})");
     Check(cloudApi.LastBody?.Contains("\"hi there\"", StringComparison.Ordinal) == true, "send serialized the body");
     Check(cloudApi.LastRequest?.Headers.Authorization?.Parameter == "smoke-token", "send presented the token");
+
+    await client.Messages.SendMarketingTemplateAsync(
+        "79000000001",
+        new Wapper.Messages.TemplateMessage { Name = "promo", Language = "ru" },
+        Wapper.Messages.MarketingProductPolicy.Strict);
+    Check(cloudApi.LastRequest?.RequestUri?.AbsolutePath.EndsWith("/marketing_messages", StringComparison.Ordinal) == true,
+        "marketing template goes to the Marketing Messages API");
+    Check(cloudApi.LastBody?.Contains("\"product_policy\":\"STRICT\"", StringComparison.Ordinal) == true,
+        "marketing send serialized its policy");
 
     // 4. The typed error path and its classification.
     cloudApi.NextStatus = HttpStatusCode.BadRequest;
@@ -108,6 +132,21 @@ try
         Check(exception.Code == 131026, "the error code is parsed");
         Check(exception.Error.Classify().Kind == WhatsAppFailureKind.RecipientUnreachable, "the error is classified");
     }
+
+    // 5. Account settings: creative optimizations read from the JSON Meta sends.
+    cloudApi.NextStatus = HttpStatusCode.OK;
+    cloudApi.NextBody = """
+        {"marketing_messages_onboarding_status":"ONBOARDED","disable_marketing_messages_on_cloud_api":false,
+         "degrees_of_freedom_spec":{"data":[{"creative_features_spec":[{"image_touchups":"OPT_OUT"}]}]},"id":"1"}
+        """;
+    var settings = await client.Account.GetMarketingMessagesSettingsAsync();
+    Check(settings.OnboardingStatus == Wapper.Accounts.MarketingMessagesOnboardingStatus.Onboarded,
+        "onboarding status is read");
+    Check(settings.CreativeFeatures.Features.GetValueOrDefault(Wapper.Templates.CreativeFeature.ImageTouchups)
+        == Wapper.Templates.CreativeFeatureEnrollment.OptOut, "creative optimizations are read");
+    await client.Account.SetCreativeFeaturesAsync(Wapper.Templates.CreativeFeatureSet.OptOutAll());
+    Check(cloudApi.LastBody?.Contains("\"enroll_status\":\"OPT_OUT\"", StringComparison.Ordinal) == true,
+        "creative optimizations are written");
 
     Console.WriteLine("Wapper AOT smoke: all checks passed.");
     return 0;
