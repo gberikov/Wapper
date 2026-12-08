@@ -18,7 +18,12 @@ builder.Services.AddOpenTelemetry()
 ```
 
 Spans are named for the operation — `messages.send_template`, `templates.create`,
-`flows.publish` — never for an id, so they can be aggregated. They carry the tenant, the
+`flows.publish` — never for an id, so they can be aggregated. A marketing template sent
+through the Marketing Messages API is `marketing_messages.send_template`, not
+`messages.send_template`, so a dashboard of template sends needs both; its account settings
+are `account.get_marketing_messages_settings`, `account.set_marketing_disabled_on_cloud_api`
+and `account.set_creative_features`, and the template-level calls `templates.set_creative_features`
+and `templates.get_ad_links`. They carry the tenant, the
 business phone number, and on failure the Cloud API's error code; a retried call also carries
 `wapper.attempts`. The recipient is deliberately absent: it is a customer's phone number, and
 a trace backend is not a place to put one.

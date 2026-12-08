@@ -64,6 +64,34 @@ app.MapPost("/send/template", (SendOrderConfirmation request, IWhatsAppClient wh
         callbackData: request.OrderNumber,
         cancellationToken: ct)));
 
+// Marketing templates go through the Marketing Messages API: the Cloud API stops taking them on
+// 13 October 2027. Strict fails rather than falling back to the Cloud API while the account is
+// still onboarding — GET /marketing says how far it has got.
+app.MapPost("/send/promotion", (SendPromotion request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+    Outbound.SendAsync(() => whatsApp.Messages.SendMarketingTemplateAsync(
+        request.To,
+        new TemplateMessage
+        {
+            Name = request.Template,
+            Language = request.Language,
+            Components = [TemplateComponent.Body(TemplateParameter.FromText(request.FirstName, name: "first_name"))],
+        },
+        productPolicy: MarketingProductPolicy.Strict,
+        callbackData: request.CampaignId,
+        cancellationToken: ct)));
+
+app.MapGet("/marketing", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
+{
+    var settings = await whatsApp.Account.GetMarketingMessagesSettingsAsync(ct);
+
+    return Results.Json(new
+    {
+        Onboarding = settings.RawOnboardingStatus,
+        settings.MarketingDisabledOnCloudApi,
+        CreativeFeatures = settings.CreativeFeatures.Features.ToDictionary(f => f.Key, f => f.Value.ToString()),
+    });
+});
+
 app.MapPost("/send/buttons", (SendChoice request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(() => whatsApp.Messages.SendButtonsAsync(
         request.To,
@@ -93,8 +121,8 @@ app.MapPost("/send/location-request", (SendText request, IWhatsAppClient whatsAp
     Outbound.SendAsync(
         () => whatsApp.Messages.SendLocationRequestAsync(request.To, request.Text, cancellationToken: ct)));
 
-// Reading the WhatsApp Business Account itself is one of the things this library has no typed
-// API for. Raw sends it anyway, with the same credentials, pacing, retries and exceptions --
+// Reading the rest of the WhatsApp Business Account is one of the things this library has no
+// typed API for. Raw sends it anyway, with the same credentials, pacing, retries and exceptions --
 // which is the point: a missing endpoint should not mean a second HttpClient beside this one,
 // pacing against nothing.
 app.MapGet("/account", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
