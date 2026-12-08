@@ -61,6 +61,8 @@ public class MultiTenantWebhookTests : IAsyncLifetime
         _recorder = new Recorder();
         builder.Services.AddSingleton(_recorder);
         builder.Services.AddWhatsAppWebhookHandler<TextHandler, TextMessage>(ServiceLifetime.Singleton);
+        builder.Services.AddWhatsAppWebhookHandler<TemplateHandler, TemplateStatusChanged>(ServiceLifetime.Singleton);
+        builder.Services.AddWhatsAppWebhookHandler<AccountHandler, AccountUpdated>(ServiceLifetime.Singleton);
 
         _app = builder.Build();
         _app.MapWhatsAppWebhookForTenants("/whatsapp");
@@ -216,6 +218,73 @@ public class MultiTenantWebhookTests : IAsyncLifetime
         Assert.Empty(_recorder.Handled);
     }
 
+    [Fact]
+    public async Task A_waba_info_naming_oneself_does_not_carry_an_event_for_another_tenant()
+    {
+        // Acme signs with its own secret and names itself in waba_info, which the routing
+        // scan prefers to the entry. The entry, which the template event is attributed to, is
+        // globex's account.
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"globex-waba","changes":[
+              {"field":"message_template_status_update",
+               "value":{"event":"DISABLED","message_template_id":1,"message_template_name":"receipt",
+                        "message_template_language":"en_US","waba_info":{"waba_id":"acme-waba"}}}]}]}
+            """;
+
+        var response = await PostAsync(Body, Sign(Body, AcmeSecret));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_recorder.Handled);
+    }
+
+    [Fact]
+    public async Task A_number_cannot_be_hidden_from_the_routing_scan()
+    {
+        // A waba_info whose value reads "phone_number_id" used to swallow the property after
+        // it, so the scan saw only acme's account while the parser saw globex's number.
+        const string Body = $$$"""
+            {"object":"whatsapp_business_account","entry":[{"id":"acme-waba","changes":[{"field":"messages",
+             "value":{"messaging_product":"whatsapp",
+              "metadata":{"display_phone_number":"1","waba_info":"phone_number_id","phone_number_id":"{{{GlobexNumber}}}"},
+              "messages":[{"from":"79000000001","id":"wamid.X","timestamp":"1755000000",
+                           "type":"text","text":{"body":"forged"}}]}}]}]}
+            """;
+
+        var response = await PostAsync(Body, Sign(Body, AcmeSecret));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_recorder.Handled);
+    }
+
+    [Fact]
+    public async Task Accepted_terms_cannot_put_another_tenant_s_account_on_the_entry()
+    {
+        // The event is acme's, but AccountUpdated.EntryId would name globex's account.
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"globex-waba",
+              "changes":[{"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+                "waba_info":{"waba_id":"acme-waba"}}}]}]}
+            """;
+
+        var response = await PostAsync(Body, Sign(Body, AcmeSecret));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_recorder.Handled);
+    }
+
+    [Theory]
+    [InlineData("""{"entry":[{"id":"acme-waba","waba_info":1}]}""")]
+    [InlineData("""{"entry":[{"id":"acme-waba","waba_info":null}]}""")]
+    [InlineData("""{"entry":[{"id":"acme-waba","waba_info":[1]}]}""")]
+    [InlineData("""{"entry":[{"id":"acme-waba","waba_info":{"waba_id":123}}]}""")]
+    public void An_odd_waba_info_does_not_break_the_routing_scan(string body)
+    {
+        // Runs before the signature is checked: an exception here is a 500 for anyone.
+        var origins = WhatsAppWebhookParser.ReadOrigins(Encoding.UTF8.GetBytes(body));
+
+        Assert.Equal("acme-waba", Assert.Single(origins).BusinessAccountId);
+    }
+
     private Task<HttpResponseMessage> PostAsync(string body, string? signature)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/whatsapp")
@@ -244,6 +313,24 @@ public class MultiTenantWebhookTests : IAsyncLifetime
     private sealed class TextHandler(Recorder recorder) : IWhatsAppEventHandler<TextMessage>
     {
         public Task HandleAsync(TextMessage notification, CancellationToken cancellationToken = default)
+        {
+            recorder.Handled.Add(notification);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TemplateHandler(Recorder recorder) : IWhatsAppEventHandler<TemplateStatusChanged>
+    {
+        public Task HandleAsync(TemplateStatusChanged notification, CancellationToken cancellationToken = default)
+        {
+            recorder.Handled.Add(notification);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class AccountHandler(Recorder recorder) : IWhatsAppEventHandler<AccountUpdated>
+    {
+        public Task HandleAsync(AccountUpdated notification, CancellationToken cancellationToken = default)
         {
             recorder.Handled.Add(notification);
             return Task.CompletedTask;

@@ -48,6 +48,10 @@ application's decision: see [Sending](docs/sending.md#choosing-the-endpoint).
   routing uses the same account, so such a delivery now reaches the tenant it is about
   instead of being refused with 403. A custom `IWhatsAppWebhookTenantResolver` sees that
   account in `WhatsAppWebhookOrigin.BusinessAccountId`.
+- **`MapWhatsAppWebhookForTenants` checks the parsed events, not only the routing scan.** A
+  verified delivery whose events name a tenant on a different app secret is refused with
+  403, so routing by `waba_info` cannot carry an event for another tenant. A malformed
+  `waba_info` no longer throws out of `ReadOrigins`.
 - **`degrees_of_freedom_spec` is requested with every template read**, so
   `Template.CreativeFeatures` is filled in.
 - **New members on `IMessagesApi`, `ITemplatesApi` and `IWhatsAppAccountApi`.** A custom

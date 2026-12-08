@@ -110,6 +110,13 @@ public static class WhatsAppWebhookParser
     /// a secret, and the signature still has to verify against it. A forged or unknown
     /// identifier can therefore only ever cause a refusal, never an acceptance.
     /// </para>
+    /// <para>
+    /// The scan is a heuristic for picking the secret, not a statement of whom the events
+    /// belong to: a forward scan cannot mirror the parser exactly, and on an entry carrying
+    /// <c>waba_info</c> it deliberately routes by that account instead of the entry. A host
+    /// with tenants on several apps therefore also has to check, once the body is parsed, that
+    /// no event names a tenant on another secret — as <c>MapWhatsAppWebhookForTenants</c> does.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<WhatsAppWebhookOrigin> ReadOrigins(ReadOnlySpan<byte> json)
     {
@@ -185,25 +192,33 @@ public static class WhatsAppWebhookParser
                 {
                     businessAccountId = Value(ref reader) ?? string.Empty;
                 }
-                else if (reader.ValueTextEquals("waba_info"u8)
-                    && reader.Read()
-                    && reader.TokenType == JsonTokenType.StartObject)
+                // Each branch below that reads ahead consumes the value in its body, never in
+                // its condition: a condition that moved the reader and then failed would hand
+                // the next branch a value token instead of a property name — which throws on a
+                // number, and on a string that reads "phone_number_id" hides the number after
+                // it from this scan while the parser still sees it.
+                else if (reader.ValueTextEquals("waba_info"u8))
                 {
-                    wabaInfoDepth = reader.CurrentDepth;
+                    if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        wabaInfoDepth = reader.CurrentDepth;
+                    }
                 }
                 else if (wabaInfoDepth >= 0
                     && reader.CurrentDepth == wabaInfoDepth + 1
-                    && reader.ValueTextEquals("waba_id"u8)
-                    && Value(ref reader) is { Length: > 0 } account
-                    && !accounts.Contains(account, StringComparer.Ordinal))
+                    && reader.ValueTextEquals("waba_id"u8))
                 {
-                    // Capped like the numbers: a delivery naming this many is not Meta's.
-                    if (accounts.Count == MaxOrigins)
+                    if (Value(ref reader) is { Length: > 0 } account
+                        && !accounts.Contains(account, StringComparer.Ordinal))
                     {
-                        return [];
-                    }
+                        // Capped like the numbers: a delivery naming this many is not Meta's.
+                        if (accounts.Count == MaxOrigins)
+                        {
+                            return [];
+                        }
 
-                    accounts.Add(account);
+                        accounts.Add(account);
+                    }
                 }
                 else if (reader.ValueTextEquals("phone_number_id"u8)
                     && Value(ref reader) is { Length: > 0 } number
