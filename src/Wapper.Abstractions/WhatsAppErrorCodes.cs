@@ -124,6 +124,72 @@ public static class WhatsAppErrorCodes
     /// <summary>The account is in maintenance mode, including during a throughput upgrade.</summary>
     public const int MaintenanceMode = 131057;
 
+    /// <summary>A template with a max price was sent through the Cloud API.</summary>
+    /// <remarks>Send it through <c>SendMarketingTemplateAsync</c> instead.</remarks>
+    public const int MaxPriceTemplateNotSupportedOnCloudApi = 131061;
+
+    /// <summary>
+    /// The recipient was given as a business-scoped user id, which this template does not
+    /// allow: a max-price or authentication template needs the phone number.
+    /// </summary>
+    public const int BusinessScopedUserIdNotSupported = 131062;
+
+    /// <summary>
+    /// The template is a marketing template, and marketing templates are switched off on the
+    /// Cloud API for this account.
+    /// </summary>
+    /// <remarks>
+    /// Raised by <c>/messages</c> once <c>disable_marketing_messages_on_cloud_api</c> is set:
+    /// send it through <c>SendMarketingTemplateAsync</c>. Raised by
+    /// <c>/marketing_messages</c> when the account has not finished onboarding and the
+    /// fallback to the Cloud API was blocked by the same setting — switching endpoints does
+    /// not help then.
+    /// </remarks>
+    public const int MarketingTemplatesDisabledOnCloudApi = 131063;
+
+    /// <summary>Max price is not available for recipients in this country.</summary>
+    public const int MaxPriceNotSupportedInRecipientCountry = 131065;
+
+    /// <summary>
+    /// The marketing message was not delivered to this user, on template quality or — for a
+    /// max-price template — price. Returned from March 2027.
+    /// </summary>
+    /// <remarks>
+    /// The quality counterpart of <see cref="PerUserMarketingLimitReached"/>. Retrying does
+    /// not help; raising the template's quality or price may, on later sends.
+    /// </remarks>
+    public const int MarketingMessageNotDelivered = 131066;
+
+    // Marketing Messages API.
+
+    /// <summary>
+    /// The Marketing Messages API takes marketing templates only, and this was something else.
+    /// </summary>
+    /// <remarks>
+    /// The template's category is not marketing — possibly because Meta moved it. Refresh the
+    /// category and send it through <c>SendTemplateAsync</c>.
+    /// </remarks>
+    public const int OnlyMarketingTemplatesSupported = 131055;
+
+    /// <summary>
+    /// The Marketing Messages API takes marketing templates only, and this was a utility or
+    /// authentication one.
+    /// </summary>
+    /// <inheritdoc cref="OnlyMarketingTemplatesSupported" path="/remarks" />
+    public const int OnlyMarketingMessagesSupported = 134100;
+
+    /// <summary>
+    /// The template is still being synchronised for the Marketing Messages API, which takes
+    /// up to ten minutes after it is created or after seven days unused.
+    /// </summary>
+    public const int TemplateSyncing = 134101;
+
+    /// <summary>
+    /// The template cannot be used on the Marketing Messages API: its synchronisation failed,
+    /// or the account is not eligible. Arrives as an HTTP 500.
+    /// </summary>
+    public const int TemplateUnavailable = 134102;
+
     // Templates.
 
     /// <summary>The number of parameters sent does not match the number the template declares.</summary>
@@ -146,6 +212,9 @@ public static class WhatsAppErrorCodes
 
     /// <summary>The template is disabled for good and cannot be sent.</summary>
     public const int TemplateDisabled = 132016;
+
+    /// <summary>The parameters do not fit the template.</summary>
+    public const int TemplateValidationError = 132018;
 
     /// <summary>The Flow is blocked because its endpoint is unhealthy.</summary>
     public const int FlowBlocked = 132068;
