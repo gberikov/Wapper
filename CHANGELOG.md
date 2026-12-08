@@ -39,6 +39,11 @@ application's decision: see [Sending](docs/sending.md#choosing-the-endpoint).
   `AccountUpdated` gains `OwnerBusinessId` and `EntryId`.
 - **`PricingCategory.MarketingLiteDynamic`**, the analytics category for max-price marketing
   messages.
+- **`MarketingLinkClicked`**, for a tap on a link in a marketing message, from `user_actions`
+  on the `messages` field. Meta has it in limited availability.
+- **`callbackData` on `SendMarketingTemplateAsync`**, written as `biz_opaque_callback_data`.
+- **`Templates.GetAdLinksAsync`** reads the ad, ad set, campaign and ad account a marketing
+  template is linked to, for the Marketing API's Insights endpoint.
 
 ### Changed
 
