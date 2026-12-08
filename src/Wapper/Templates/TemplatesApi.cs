@@ -16,11 +16,13 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
     /// Most of these come back by default, but not the two a template is most often read
     /// for once it exists: <c>quality_score</c>, which says whether it is about to be paused,
     /// and <c>rejected_reason</c>, which says why review turned it down. Without an explicit
-    /// list both are silently absent.
+    /// list both are silently absent. <c>degrees_of_freedom_spec</c> — the automatic creative
+    /// optimizations — is not returned by default either.
     /// </remarks>
     private const string Fields =
         "id,name,language,category,sub_category,status,parameter_format," +
-        "message_send_ttl_seconds,quality_score,rejected_reason,previous_category,components";
+        "message_send_ttl_seconds,quality_score,rejected_reason,previous_category,components," +
+        "degrees_of_freedom_spec";
 
     public async IAsyncEnumerable<Template> ListAsync(
         TemplateQuery? query = null,
@@ -141,6 +143,7 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
         {
             Components = TemplateMapping.ToComponents(template),
             MessageSendTtlSeconds = template.TimeToLive is { } ttl ? (int)ttl.TotalSeconds : null,
+            DegreesOfFreedomSpec = TemplateMapping.CreativeFeatures(template),
         };
 
         await client.SendAsync(
@@ -179,6 +182,38 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
                     Path = id,
                     Kind = GraphCallKind.Management,
                     Operation = "templates.update_category",
+                    Content = GraphContent.Json(
+                        payload,
+                        WhatsAppJsonContext.Default.TemplateDefinitionPayload),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task SetCreativeFeaturesAsync(
+        string templateId,
+        CreativeFeatureSet features,
+        CancellationToken cancellationToken = default)
+    {
+        var id = GraphApiClient.PathSegment(templateId);
+        var payload = new TemplateDefinitionPayload
+        {
+            // Nothing but the optimizations: the components stay exactly as Meta holds them,
+            // so this is not a content edit and needs no review.
+            DegreesOfFreedomSpec = CreativeFeatureMapping.ToSpec(features, nameof(features)),
+        };
+
+        var credentials = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+
+        await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Post,
+                    Path = id,
+                    Kind = GraphCallKind.Management,
+                    Operation = "templates.set_creative_features",
                     Content = GraphContent.Json(
                         payload,
                         WhatsAppJsonContext.Default.TemplateDefinitionPayload),

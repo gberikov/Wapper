@@ -543,6 +543,23 @@ public sealed record Template
     public IReadOnlyList<string> UnknownComponentsJson { get; init; } = [];
 
     /// <summary>
+    /// Which automatic creative optimizations Meta may apply when this template is sent
+    /// through the Marketing Messages API.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Left unset, nothing is sent on create or update and Meta's defaults apply — which, for
+    /// a template, is every optimization switched on. <see cref="CreativeFeatureSet.OptOutAll"/>
+    /// is the way to keep the template looking exactly as written.
+    /// </para>
+    /// <para>
+    /// Filled in on a read when Meta reports it. To change it on an approved template without
+    /// a content edit, use <c>ITemplatesApi.SetCreativeFeaturesAsync</c>.
+    /// </para>
+    /// </remarks>
+    public CreativeFeatureSet? CreativeFeatures { get; init; }
+
+    /// <summary>
     /// An authentication template: a one-time passcode and the button that hands it over.
     /// </summary>
     /// <param name="name">The template name.</param>

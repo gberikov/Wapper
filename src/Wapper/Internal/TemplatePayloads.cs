@@ -46,6 +46,13 @@ internal sealed class TemplateDefinitionPayload
 
     [JsonPropertyName("components")]
     public List<TemplateComponentDefinitionPayload>? Components { get; set; }
+
+    /// <summary>
+    /// Automatic creative optimizations. Kept as JSON: Meta writes it as a map and reads it
+    /// back as a list of key–value pairs, and <c>CreativeFeatureMapping</c> handles both.
+    /// </summary>
+    [JsonPropertyName("degrees_of_freedom_spec")]
+    public JsonElement? DegreesOfFreedomSpec { get; set; }
 }
 
 internal sealed class TemplateQualityScorePayload
