@@ -102,6 +102,20 @@ public class MarketingMessagesTests
     }
 
     [Fact]
+    public async Task Callback_data_is_written_when_given()
+    {
+        var (messages, handler, _) = Create();
+
+        await messages.SendMarketingTemplateAsync(
+            "79000000001",
+            Promo,
+            callbackData: "campaign-42",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("campaign-42", Body(handler).GetProperty("biz_opaque_callback_data").GetString());
+    }
+
+    [Fact]
     public async Task It_is_paced_per_conversation_like_any_other_send()
     {
         var (messages, _, limiter) = Create();

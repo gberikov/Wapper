@@ -220,6 +220,11 @@ public interface IMessagesApi
     /// Overrides, for this message, whether reads and clicks are shared with Meta to optimise
     /// delivery. Left unset, the account's own setting applies.
     /// </param>
+    /// <param name="callbackData">
+    /// Echoed back on this message's delivery statuses. Meta's request schema for this
+    /// endpoint does not list it, though its guide says the payload is the Cloud API's; left
+    /// unset, nothing is sent.
+    /// </param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <remarks>
     /// <para>
@@ -241,6 +246,7 @@ public interface IMessagesApi
         TemplateMessage template,
         MarketingProductPolicy? productPolicy = null,
         bool? shareMessageActivity = null,
+        string? callbackData = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

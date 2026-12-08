@@ -282,6 +282,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         TemplateMessage template,
         MarketingProductPolicy? productPolicy = null,
         bool? shareMessageActivity = null,
+        string? callbackData = null,
         CancellationToken cancellationToken = default)
     {
         var payloadTemplate = template.ToPayload();
@@ -289,7 +290,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         return SendAsync(
             to,
             replyToMessageId: null,
-            callbackData: null,
+            callbackData,
             payload =>
             {
                 payload.Type = "template";
