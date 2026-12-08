@@ -3,6 +3,27 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## 0.6.1
+
+Documentation only: no code in the packages changed. The Marketing Messages API now appears
+wherever a reader would look for it.
+
+### Changed
+
+- **README**: a "Marketing templates" section, so the package page says where marketing
+  templates go before 13 October 2027.
+- **Receiving messages**: accepted terms, clicks, routing by `waba_info`, and the check of
+  parsed events on the multi-tenant endpoint.
+- **Sending**: what the send response's status means, each onboarding status, the fallback
+  policy after 2027, and the throughput assumption.
+- **Managing templates**: a time-to-live section, template synchronisation, what an empty
+  account-level set of optimizations means, and the text truncation Meta applies.
+- **Analytics**: telling Marketing Messages API traffic from Cloud API marketing by pricing
+  category.
+- **Logging and tracing**: the span names of the Marketing Messages API calls.
+- **Sample**: sends a marketing template and reads the account's Marketing Messages API
+  settings.
+
 ## 0.6.0
 
 Support for the Marketing Messages API for WhatsApp. Meta stops accepting marketing templates

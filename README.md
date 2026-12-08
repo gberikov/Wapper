@@ -25,10 +25,10 @@ arrives, and telling the errors apart — lives in [`samples/Wapper.Sample`](htt
 | Page | What is in it |
 |---|---|
 | [Configuration](https://github.com/gberikov/Wapper/blob/master/docs/configuration.md) | One phone number or many, what a tenant inherits, where the tokens go, and credentials from a database. |
-| [Sending messages](https://github.com/gberikov/Wapper/blob/master/docs/sending.md) | Template messages, interactive messages, media. |
+| [Sending messages](https://github.com/gberikov/Wapper/blob/master/docs/sending.md) | Template messages, marketing templates through the Marketing Messages API, interactive messages, media. |
 | [Receiving messages](https://github.com/gberikov/Wapper/blob/master/docs/webhooks.md) | The webhook endpoint, which fields to subscribe to, delivery statuses and opt-outs. |
 | [Errors](https://github.com/gberikov/Wapper/blob/master/docs/errors.md) | Which exception means what, and what has already been retried by the time you see it. |
-| [Managing templates](https://github.com/gberikov/Wapper/blob/master/docs/templates.md) | Creating and editing templates, media headers, one-time passcodes. |
+| [Managing templates](https://github.com/gberikov/Wapper/blob/master/docs/templates.md) | Creating and editing templates, media headers, one-time passcodes, automatic creative optimizations. |
 | [Phone numbers](https://github.com/gberikov/Wapper/blob/master/docs/phone-numbers.md) | Quality and throughput, getting a number registered, the business profile. |
 | [Flows](https://github.com/gberikov/Wapper/blob/master/docs/flows.md) | Building, publishing and sending a form the customer fills in. |
 | [Analytics](https://github.com/gberikov/Wapper/blob/master/docs/analytics.md) | What the account sent, and what it was charged. |
@@ -82,6 +82,25 @@ your own records without keeping a table of message ids.
 ```csharp
 await whatsApp.Messages.SendTextAsync(customer, "on its way", callbackData: orderId, cancellationToken: ct);
 ```
+
+### Marketing templates
+
+Meta stops taking marketing templates on the Cloud API's `/messages` on 13 October 2027, and
+at once for accounts created from 13 April 2027. They go through the Marketing Messages API
+instead, which takes the same template:
+
+```csharp
+await whatsApp.Messages.SendMarketingTemplateAsync(
+    customer,
+    new TemplateMessage { Name = "seasonal_sale", Language = "ru" },
+    productPolicy: MarketingProductPolicy.Strict,
+    cancellationToken: ct);
+```
+
+Utility and authentication templates stay on `SendTemplateAsync`. Which endpoint a template
+belongs to follows its latest category, which Meta can change after approval — the
+[sending guide](https://github.com/gberikov/Wapper/blob/master/docs/sending.md#marketing-templates-and-the-marketing-messages-api)
+covers onboarding, choosing the endpoint and telling where a message went.
 
 ### More than one phone number
 

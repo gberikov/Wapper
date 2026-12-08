@@ -35,6 +35,12 @@ change. `Details` and `Recommendation` carry the review's own words: *"Your temp
 parameters placed next to each other"*, *"Separate parameters with descriptive text"*. Put
 both in front of whoever has to fix the template.
 
+A **marketing** template approved for the
+[Marketing Messages API](sending.md#marketing-templates-and-the-marketing-messages-api) is
+not usable there at once. Meta first synchronises it with the ad account it creates for the
+business, which takes up to ten minutes; so does the first send after seven days unused.
+Until then a send answers `134101` (`TemplateSyncing`). Wait rather than retrying in a loop.
+
 Prefer named parameters over numbered ones. Numbered placeholders are matched by position, so
 inserting one renumbers everything after it — in the template *and* in every call site that
 sends it.
@@ -142,6 +148,25 @@ still reads back — the component's type is listed under `Template.UnknownCompo
 replaced wholesale on an edit, so that write would erase the component at Meta.
 
 
+## Time to live
+
+`Template.TimeToLive` is how long Meta keeps trying to deliver a message built from the
+template before giving up on it, written as `message_send_ttl_seconds` on create and update
+and read back the same way:
+
+```csharp
+await whatsApp.Templates.CreateAsync(
+    template with { TimeToLive = TimeSpan.FromHours(12) },
+    cancellationToken: ct);
+```
+
+A sale that ends tonight is the case for it: a message delivered tomorrow is worse than none.
+Meta takes different ranges per category and checks them itself; this library sends the value
+in whole seconds and leaves the range to Meta. For a **marketing** template the period only
+takes effect on sends through the
+[Marketing Messages API](sending.md#marketing-templates-and-the-marketing-messages-api) —
+Meta offers it nowhere else for marketing. Unset, Meta's default for the category applies.
+
 ## Automatic creative optimizations
 
 A marketing template sent through the [Marketing Messages API](sending.md#marketing-templates-and-the-marketing-messages-api)
@@ -178,7 +203,10 @@ What a read returns:
 
 - `Template.CreativeFeatures` is filled in by `GetAsync` and `ListAsync`, with keys lower-cased.
   It is null when Meta says nothing.
-- `Account.GetMarketingMessagesSettingsAsync()` returns the account-wide set.
+- `Account.GetMarketingMessagesSettingsAsync()` returns the account-wide set. Meta may not
+  report it at all — an onboarded account read in December 2026 returned no
+  `degrees_of_freedom_spec` — and then the set is empty. Empty means Meta said nothing, not
+  that everything is off; the only way to know the account level is opted out is to write it.
 - A write sends only the keys present, and Meta leaves the rest alone.
 - A value Meta returns that this library does not recognise reads as `Unknown` and is never
   written back.
@@ -191,4 +219,7 @@ Three things are worth knowing:
   disagree. It also describes the account level as opted out by default and the template
   level as opted in. To be sure, set both.
 - Optimizations apply only to sends through the Marketing Messages API, never to
-  `SendTemplateAsync`.
+  `SendTemplateAsync`. Meta returns the keys on utility templates too; they do nothing there.
+- One change is not an optimization and cannot be switched off: Meta truncates the text of a
+  message sent this way to three lines under a media header, four without one, and five when
+  the body has a link and no button, behind a "Read more". Put what matters first.
