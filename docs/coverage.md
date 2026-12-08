@@ -20,6 +20,7 @@ and reports errors the same way and reads the response as a type of your own.
 | `POST /{phone}/messages` | `Messages.SendReactionAsync`, `RemoveReactionAsync` | | | `MessagesApiTests` |
 | `POST /{phone}/messages` | `Messages.SendButtonsAsync`, `SendListAsync`, `SendCallToActionAsync`, `SendLocationRequestAsync` | reply buttons, list, CTA URL, location request | button and row counts checked before the send | `MessagesApiTests`, `InteractiveLimitTests` |
 | `POST /{phone}/messages` | `Messages.SendTemplateAsync` | text/media/location header, body, buttons: quick reply, URL, copy code, OTP; named and numbered placeholders | `Template.Validate` before the send | `MessagesApiTests`, `TemplateValidationTests` |
+| `POST /{phone}/marketing_messages` | `Messages.SendMarketingTemplateAsync` | product policy, message activity sharing | marketing templates only; same pacing as `/messages` | `MarketingMessagesTests` |
 | `POST /{phone}/messages` | `Messages.SendFlowAsync` | draft and published Flows, first screen data | | `FlowsApiTests` |
 | `POST /{phone}/messages` | `Messages.MarkAsReadAsync` | read, typing indicator | | `MessagesApiTests` |
 | Media | `Media.UploadAsync`, `GetAsync`, `DownloadAsync`, `DeleteAsync` | seekable and forward-only streams; download by id or by `MediaInfo` | download hosts are checked before the token is presented | `MediaApiTests`, `SecurityTests` |
@@ -29,6 +30,8 @@ and reports errors the same way and reads the response as a type of your own.
 | Endpoint | Method | Variants | Limits and notes | Test |
 |---|---|---|---|---|
 | `GET/POST/DELETE /{waba}/message_templates`, `POST /{template}` | `Templates.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateCategoryAsync`, `DeleteAsync`, `DeleteByNameAsync`, `UploadHeaderSampleAsync` | paged listing; text, media and location headers; quick reply, URL, phone, copy code and OTP buttons | components this library does not know are read by type and refuse an update rather than being dropped; carousel and limited-time-offer components are among them | `TemplatesApiTests`, `TemplateInspectionTests`, `ResumableUploadTests` |
+| `POST /{template}` `degrees_of_freedom_spec` | `Templates.SetCreativeFeaturesAsync`; `Template.CreativeFeatures` on read, create and update | all three shapes Meta reads and writes; unknown keys kept | `Unknown` values are never written back | `CreativeFeaturesTests` |
+| `GET/POST /{waba}` | `Account.GetMarketingMessagesSettingsAsync`, `SetMarketingDisabledOnCloudApiAsync`, `SetCreativeFeaturesAsync` | `marketing_messages_onboarding_status` (eight values), `disable_marketing_messages_on_cloud_api`, `degrees_of_freedom_spec` | the other account fields are not read | `AccountApiTests` |
 | `GET /{waba}/phone_numbers`, `GET /{phone}` | `PhoneNumbers.ListAsync`, `GetAsync` | quality, throughput, messaging limit, name status, platform, account mode | | `PhoneNumbersApiTests` |
 | `POST /{phone}/request_code`, `verify_code`, `register`, `deregister`, `settings` | `PhoneNumbers.RequestVerificationCodeAsync`, `VerifyAsync`, `RegisterAsync`, `DeregisterAsync`, `SetTwoStepPinAsync` | data localization region | registration and code requests are never retried | `RegistrationTests` |
 | `GET/POST /{phone}/whatsapp_business_encryption` | `PhoneNumbers.GetEncryptionKeyAsync`, `SetEncryptionKeyAsync` | | | `PhoneNumbersApiTests` |
@@ -41,7 +44,7 @@ and reports errors the same way and reads the response as a type of your own.
 
 | Field | Event | Variants read | Test |
 |---|---|---|---|
-| `messages` | `TextMessage`, `MediaMessage`, `LocationMessage`, `ContactsMessage`, `ReactionMessage`, `InteractiveReply`, `FlowReply`, `TemplateButtonReply`, `OrderMessage`, `WelcomeRequest`, `SystemMessage`, `UnsupportedMessage`, `UnknownMessage`, `MessageStatusChanged`, `WebhookError` | context, forwarding, referral, referred product, identity change; statuses with pricing and conversation; one unreadable item costs that item alone | `WebhookParserTests`, `WebhookCoverageTests`, `WebhookSilentLossTests` |
+| `messages` | `TextMessage`, `MediaMessage`, `LocationMessage`, `ContactsMessage`, `ReactionMessage`, `InteractiveReply`, `FlowReply`, `TemplateButtonReply`, `OrderMessage`, `WelcomeRequest`, `SystemMessage`, `UnsupportedMessage`, `UnknownMessage`, `MessageStatusChanged`, `WebhookError` | context, forwarding, referral, referred product, identity change; statuses with pricing and conversation, `marketing_lite` and `marketing_lite_dynamic` included; one unreadable item costs that item alone | `WebhookParserTests`, `WebhookCoverageTests`, `WebhookSilentLossTests` |
 | `user_preferences` | `MarketingPreferenceChanged` | array and flat forms | `WebhookCoverageTests` |
 | `message_template_status_update` | `TemplateStatusChanged` | reason, rejection info, other info | `TemplateWebhookTests` |
 | `message_template_quality_update` | `TemplateQualityChanged` | | `TemplateWebhookTests` |
@@ -49,7 +52,7 @@ and reports errors the same way and reads the response as a type of your own.
 | `message_template_components_update` | `TemplateComponentsChanged` | header, body, footer, URL and phone buttons; other button types by name | `ManagementWebhookTests` |
 | `phone_number_quality_update` | `PhoneNumberQualityChanged` | `current_limit` and its replacement | `PhoneNumberWebhookTests` |
 | `phone_number_name_update` | `PhoneNumberNameChanged` | | `PhoneNumberWebhookTests` |
-| `account_update` | `AccountUpdated` | ten `event` values typed, ban, violation and restriction info; the rest as `Unknown` with the body | `AccountWebhookTests` |
+| `account_update` | `AccountUpdated` | eleven `event` values typed, `MM_LITE_TERMS_SIGNED` among them; ban, violation and restriction info; the account from `waba_info`, which routing uses too; the rest as `Unknown` with the body | `AccountWebhookTests`, `MultiTenantWebhookTests`, `WebhookRoutingTests` |
 | `account_alerts` | `AccountAlert` | nested `alert_info` and the flat form; six alert types | `ManagementWebhookTests`, `WebhookCoverageTests` |
 | `business_capability_update` | `BusinessCapabilityChanged` | tier name and the retired number | `ManagementWebhookTests` |
 | `security` | `PhoneNumberSecurityChanged` | three events, requester | `ManagementWebhookTests` |
@@ -71,7 +74,8 @@ order for the next release, not a promise.
 | 2 | QR codes and short links | `GET/POST/DELETE /{phone}/message_qrdls`. |
 | 2 | Conversational components | Welcome message, commands and ice-breakers on `/{phone}/conversational_automation`. |
 | 2 | Blocking users | `/{phone}/block_users`. Recent and still moving. |
-| 2 | Reading the WhatsApp Business Account | `GET /{waba}`, two dozen fields, most about billing. |
+| 2 | Reading the WhatsApp Business Account | `GET /{waba}`: the two dozen fields beyond the three Marketing Messages API ones, most about billing. |
+| 3 | Marketing Messages API extras | Max price (`optimization_spec`, the per-message multiplier, reach estimates), sending by business-scoped user id, the partner Intent API. |
 | 2 | Template library, archiving and groups | Contracts to be checked against the current reference before anything is typed. |
 | 3 | Calling | Its own permissions, signalling, error codes and the `calls` webhook field. A package of its own. |
 | 3 | Partner and coexistence surfaces | Embedded Signup, credit lines, `partner_solutions`, `history`, `smb_app_state_sync`, `smb_message_echoes`. Need advanced access granted to an approved Solution Partner. |

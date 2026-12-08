@@ -102,3 +102,25 @@ reads and what the client did cannot drift apart.
 
 Pure and offline, so it can be run over a list of failed recipients or in a test.
 
+
+## Marketing Messages API
+
+The [Marketing Messages API](sending.md#marketing-templates-and-the-marketing-messages-api)
+uses the Cloud API's codes plus the ones below. None of them is retried by the client.
+
+| Code | Constant | Meaning | `Kind` |
+|---|---|---|---|
+| `131055` | `OnlyMarketingTemplatesSupported` | `SendMarketingTemplateAsync` with a template that is not marketing. | `RequestRejected` |
+| `134100` | `OnlyMarketingMessagesSupported` | The same, for a utility or authentication template. | `RequestRejected` |
+| `131063` | `MarketingTemplatesDisabledOnCloudApi` | A marketing template sent to `/messages` after the account switched them off there. From `/marketing_messages`: a fallback to the Cloud API was blocked. | `RequestRejected` |
+| `131061` | `MaxPriceTemplateNotSupportedOnCloudApi` | A template with a max price sent to `/messages`. | `RequestRejected` |
+| `131065` | `MaxPriceNotSupportedInRecipientCountry` | A max-price template sent to a country where max price is unavailable. | `RequestRejected` |
+| `131062` | `BusinessScopedUserIdNotSupported` | A business-scoped user id given where this template needs the phone number. | `RequestRejected` |
+| `132018` | `TemplateValidationError` | The parameters do not fit the template. | `RequestRejected` |
+| `134102` | `TemplateUnavailable` | The template's synchronisation failed, or the account is not eligible. Arrives as an HTTP 500. | `RequestRejected` |
+| `134101` | `TemplateSyncing` | A new template, or one unused for seven days, is still synchronising: up to ten minutes. | `RateLimited`, `CanRetry` false |
+| `131066` | `MarketingMessageNotDelivered` | From March 2027: not delivered to this user on template quality or max price. The sibling of `131049`. | `RateLimited`, `CanRetry` false |
+
+`131055`, `134100` and `131063` mean the template went to the wrong endpoint for its current
+category. The fix is to send it to the other endpoint, not to send it again. Deciding that is
+part of [choosing the endpoint](sending.md#choosing-the-endpoint), which the application owns.
