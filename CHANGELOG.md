@@ -28,7 +28,8 @@ application's decision: see [Sending](docs/sending.md#choosing-the-endpoint).
   - `MarketingMessageNotDelivered` (131066, from March 2027, next to 131049).
 - **Automatic creative optimizations.**
   - `CreativeFeatureSet` holds Meta's `creative_features_spec`: any key, with
-    `CreativeFeature` constants for the ten documented ones and `OptOutAll()`.
+    `CreativeFeature` constants for the fourteen Meta returns today (ten documented, four
+    read back from live templates) and `OptOutAll()`.
   - Templates read it, and write it on create and update when it is set.
   - `Templates.SetCreativeFeaturesAsync` changes it alone, without a content edit.
 - **Marketing Messages API settings on the account.**

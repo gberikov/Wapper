@@ -152,8 +152,10 @@ on the way: a promotion tag on the image, an image banner, a rewritten call to a
 hyperlinked phrases, a business profile card. Templates are opted in by default.
 
 Each optimization is a key in `creative_features_spec`, opted in or out on a template or on
-the whole account. `CreativeFeature` names the ten keys Meta documents. `CreativeFeatureSet`
-holds any key, including ones Meta adds later:
+the whole account. `CreativeFeature` names fourteen keys: the ten Meta documents, and
+`hyperlink_formatting`, `image_banner`, `image_end_card` and `dynamic_cta_text`, which Meta
+already returns on live templates — opted in, on utility templates too — but has not yet
+put in its reference. `CreativeFeatureSet` holds any key, including ones Meta adds later:
 
 ```csharp
 // A new template that goes out exactly as written.

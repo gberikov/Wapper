@@ -438,6 +438,13 @@ curl.exe -s "https://graph.facebook.com/v26.0/$env:WABA_ID?fields=marketing_mess
 Pass when both answer 200, and the listing includes at least one non-marketing template. The
 actual shapes returned are pasted into the report and compared with the reader's tests.
 
+**Result, 2026-12-08:** passed. Both calls answered 200 on an onboarded account with 33
+templates, utility and authentication among them. Templates read back in the documented
+shape, or without the field; the account returned no `degrees_of_freedom_spec` at all, which
+reads as an empty set. Meta returned four keys beyond the documented ten
+(`hyperlink_formatting`, `image_banner`, `image_end_card`, `dynamic_cta_text`), now in
+`CreativeFeature.Known`. Writing them was not tried on the live account.
+
 ## Unconfirmed
 
 To be restated in the final report:
