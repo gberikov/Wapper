@@ -89,6 +89,9 @@ internal sealed class WhatsAppWebhookDispatcher(ILogger<WhatsAppWebhookDispatche
             case MarketingPreferenceChanged preference:
                 await InvokeAsync(services, preference, cancellationToken).ConfigureAwait(false);
                 break;
+            case MarketingLinkClicked click:
+                await InvokeAsync(services, click, cancellationToken).ConfigureAwait(false);
+                break;
             case AccountAlert alert:
                 await InvokeAsync(services, alert, cancellationToken).ConfigureAwait(false);
                 break;

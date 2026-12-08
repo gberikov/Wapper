@@ -74,6 +74,11 @@ internal sealed class WebhookValue
     [JsonPropertyName("statuses")]
     public List<JsonElement>? Statuses { get; set; }
 
+    /// <inheritdoc cref="Messages" />
+    /// <remarks>Clicks on marketing messages sent through the Marketing Messages API.</remarks>
+    [JsonPropertyName("user_actions")]
+    public List<JsonElement>? UserActions { get; set; }
+
     [JsonPropertyName("errors")]
     public List<GraphError>? Errors { get; set; }
 
@@ -302,6 +307,34 @@ internal sealed class WebhookValue
     /// </summary>
     [JsonPropertyName("waba_info")]
     public WebhookWabaInfo? WabaInfo { get; set; }
+}
+
+internal sealed class WebhookUserAction
+{
+    [JsonPropertyName("action_type")]
+    public string? ActionType { get; set; }
+
+    /// <summary>Unix seconds; a string in Meta's sample, kept raw so a number binds too.</summary>
+    [JsonPropertyName("timestamp")]
+    public JsonElement Timestamp { get; set; }
+
+    [JsonPropertyName("marketing_messages_link_click_data")]
+    public WebhookLinkClickData? LinkClick { get; set; }
+}
+
+internal sealed class WebhookLinkClickData
+{
+    [JsonPropertyName("click_component")]
+    public string? ClickComponent { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public string? ProductId { get; set; }
+
+    [JsonPropertyName("click_id")]
+    public string? ClickId { get; set; }
+
+    [JsonPropertyName("tracking_token")]
+    public string? TrackingToken { get; set; }
 }
 
 internal sealed class WebhookWabaInfo

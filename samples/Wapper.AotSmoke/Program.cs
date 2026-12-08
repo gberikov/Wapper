@@ -42,6 +42,7 @@ builder.Services.AddWhatsAppWebhookHandler<Recorder<UnknownMessage>, UnknownMess
 builder.Services.AddWhatsAppWebhookHandler<Recorder<UnknownEvent>, UnknownEvent>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<TemplateCategoryChanged>, TemplateCategoryChanged>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<AccountUpdated>, AccountUpdated>(ServiceLifetime.Singleton);
+builder.Services.AddWhatsAppWebhookHandler<Recorder<MarketingLinkClicked>, MarketingLinkClicked>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<WhatsAppEvent>, WhatsAppEvent>(ServiceLifetime.Singleton);
 
 var app = builder.Build();
@@ -101,6 +102,20 @@ try
     Check(seen.Of<AccountUpdated>().SingleOrDefault() is
         { Event: AccountUpdateEvent.MarketingMessagesTermsSigned, BusinessAccountId: "102290129340398" },
         "accepted terms are typed");
+
+    // A click on a marketing message: user_actions on the messages field.
+    const string Click = """
+        {"object":"whatsapp_business_account","entry":[{"id":"102290129340398","changes":[{"field":"messages",
+          "value":{"messaging_product":"whatsapp","metadata":{"phone_number_id":"106540352242922"},
+            "user_actions":[{"action_type":"marketing_messages_link_click","timestamp":"1764612345",
+              "marketing_messages_link_click_data":{"click_component":"cta","click_id":"click_9"}}]}}]}]}
+        """;
+
+    var clicked = await PostAsync(http, Click, Sign(Click, AppSecret));
+    Check(clicked == HttpStatusCode.OK, $"click delivery accepted ({clicked})");
+    Check(seen.Of<MarketingLinkClicked>().SingleOrDefault() is
+        { Component: MarketingClickComponent.CallToAction, ClickId: "click_9" },
+        "marketing link click is typed");
 
     // 3. Sending through the client: credentials from options, the limiter, the transport
     //    and the source-generated response.

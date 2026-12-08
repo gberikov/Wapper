@@ -119,10 +119,19 @@ await whatsApp.Messages.SendMarketingTemplateAsync(
   Cloud API. `Strict` makes it fail instead.
 - `shareMessageActivity`: overrides, for this message, whether reads and clicks are shared
   with Meta to optimise delivery. Left unset, the account's setting applies.
+- `callbackData`: echoed back on the status webhooks, as for `SendTemplateAsync`. Meta's
+  guide says the payload is the Cloud API's, but its request schema for the endpoint does not
+  list the field, so check it on your account before relying on it.
 
 It is paced against the same phone number budgets as every other send, and retried the
-same way. The method takes no callback data or reply context, because Meta's reference for
-the endpoint lists neither. `Raw` can send them if you need them.
+same way. There is no reply context: a marketing template does not answer a message.
+
+**Clicks.** Where Meta has enabled it, a tap on a link in a message sent this way arrives on
+the `messages` webhook field as a `MarketingLinkClicked`: which part was tapped, and the
+`ClickId` Meta also appends to the landing page URL. It names neither the message nor the
+customer. For reporting through the Marketing API's Insights endpoint, which adds the
+conversions a Meta Pixel or the Conversions API recorded, `Templates.GetAdLinksAsync` reads
+the ad, ad set, campaign and ad account Meta linked the template to.
 
 **Which way a message went** shows on its status webhook. `MessageStatusChanged.ConversationCategory`
 is `marketing_lite` when the message was sent through the Marketing Messages API, and

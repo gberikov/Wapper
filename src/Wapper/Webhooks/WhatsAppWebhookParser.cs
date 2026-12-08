@@ -562,6 +562,15 @@ public static class WhatsAppWebhookParser
                 ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
         }
 
+        foreach (var item in value.UserActions ?? [])
+        {
+            var action = Bind(item, WhatsAppJsonContext.Default.WebhookUserAction);
+
+            events.Add(
+                (WhatsAppEvent?)(action is null ? null : ToEvent(action, phoneNumberId, display, businessAccountId, entryTime))
+                ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
+        }
+
         foreach (var error in value.Errors ?? [])
         {
             events.Add(new WebhookError
@@ -1289,6 +1298,49 @@ public static class WhatsAppWebhookParser
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A click on a marketing message, or nothing when the action is of another type — which
+    /// is then reported with its body.
+    /// </summary>
+    private static MarketingLinkClicked? ToEvent(
+        WebhookUserAction action,
+        string phoneNumberId,
+        string? display,
+        string businessAccountId,
+        DateTimeOffset entryTime)
+    {
+        if (action.ActionType != "marketing_messages_link_click")
+        {
+            return null;
+        }
+
+        var click = action.LinkClick;
+
+        return new MarketingLinkClicked
+        {
+            PhoneNumberId = phoneNumberId,
+            BusinessAccountId = businessAccountId,
+            DisplayPhoneNumber = display,
+            Timestamp = action.Timestamp.ValueKind switch
+            {
+                JsonValueKind.String => TryTimestamp(action.Timestamp.GetString()),
+                JsonValueKind.Number when action.Timestamp.TryGetInt64(out var seconds) =>
+                    DateTimeOffset.FromUnixTimeSeconds(seconds),
+                _ => null,
+            } ?? entryTime,
+            Component = click?.ClickComponent switch
+            {
+                "cta" => MarketingClickComponent.CallToAction,
+                "body" => MarketingClickComponent.Body,
+                _ => MarketingClickComponent.Unknown,
+            },
+            RawComponent = click?.ClickComponent,
+            ClickId = click?.ClickId,
+            ProductId = click?.ProductId,
+            TrackingToken = click?.TrackingToken,
+        };
     }
 
     private static DateTimeOffset? TryTimestamp(string? timestamp) =>

@@ -125,6 +125,50 @@ public class CreativeFeaturesTests
     }
 
     [Fact]
+    public async Task Ad_links_are_read_on_their_own()
+    {
+        var (templates, handler) = Create("""
+            {"ad_id":"120200000000003","ad_adset_id":"120200000000002",
+             "ad_campaign_id":"120200000000001","ad_account_id":"act_9","id":"1"}
+            """);
+
+        var links = await templates.GetAdLinksAsync("1", TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("/v26.0/1", request.RequestUri!.AbsolutePath);
+        Assert.Contains("fields=ad_id,ad_adset_id,ad_campaign_id,ad_account_id", request.RequestUri.Query, StringComparison.Ordinal);
+        Assert.Equal(
+            new TemplateAdLinks
+            {
+                AdId = "120200000000003",
+                AdSetId = "120200000000002",
+                CampaignId = "120200000000001",
+                AdAccountId = "act_9",
+            },
+            links);
+    }
+
+    [Fact]
+    public async Task A_template_without_ad_links_reads_as_all_null()
+    {
+        var (templates, _) = Create("""{"id":"1"}""");
+
+        var links = await templates.GetAdLinksAsync("1", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new TemplateAdLinks(), links);
+    }
+
+    [Fact]
+    public async Task A_template_read_does_not_ask_for_ad_links()
+    {
+        var (templates, handler) = Create("""{"id":"1","name":"n","language":"ru","category":"MARKETING","status":"APPROVED","components":[]}""");
+
+        await templates.GetAsync("1", TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("ad_id", Assert.Single(handler.Requests).RequestUri!.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_template_Meta_says_nothing_about_reads_as_null()
     {
         var (templates, _) = Create("""
