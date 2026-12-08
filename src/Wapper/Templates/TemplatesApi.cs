@@ -83,6 +83,37 @@ internal sealed class TemplatesApi(GraphApiClient client, string tenant) : ITemp
         return payload.ToTemplate();
     }
 
+    public async Task<TemplateAdLinks> GetAdLinksAsync(
+        string templateId,
+        CancellationToken cancellationToken = default)
+    {
+        var id = GraphApiClient.PathSegment(templateId);
+
+        var credentials = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+
+        var payload = await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Get,
+                    Path = $"{id}?fields=ad_id,ad_adset_id,ad_campaign_id,ad_account_id",
+                    Kind = GraphCallKind.Management,
+                    Operation = "templates.get_ad_links",
+                },
+                WhatsAppJsonContext.Default.TemplateAdLinksPayload,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return new TemplateAdLinks
+        {
+            AdId = payload.AdId,
+            AdSetId = payload.AdSetId,
+            CampaignId = payload.CampaignId,
+            AdAccountId = payload.AdAccountId,
+        };
+    }
+
     public async Task<TemplateCreationResult> CreateAsync(
         Template template,
         bool allowCategoryChange = true,

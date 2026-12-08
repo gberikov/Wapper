@@ -55,6 +55,22 @@ internal sealed class TemplateDefinitionPayload
     public JsonElement? DegreesOfFreedomSpec { get; set; }
 }
 
+/// <summary>A template's links to the Marketing API, read on their own.</summary>
+internal sealed class TemplateAdLinksPayload
+{
+    [JsonPropertyName("ad_id")]
+    public string? AdId { get; set; }
+
+    [JsonPropertyName("ad_adset_id")]
+    public string? AdSetId { get; set; }
+
+    [JsonPropertyName("ad_campaign_id")]
+    public string? CampaignId { get; set; }
+
+    [JsonPropertyName("ad_account_id")]
+    public string? AdAccountId { get; set; }
+}
+
 internal sealed class TemplateQualityScorePayload
 {
     [JsonPropertyName("score")]

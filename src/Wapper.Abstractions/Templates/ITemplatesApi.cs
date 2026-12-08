@@ -71,6 +71,19 @@ public interface ITemplatesApi
     Task<Template> GetAsync(string templateId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the ad, ad set, campaign and ad account Meta linked a marketing template to, for
+    /// the Marketing API's Insights endpoint.
+    /// </summary>
+    /// <param name="templateId">Which template.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// A call of its own rather than part of <see cref="GetAsync"/>: the fields exist only once
+    /// the account is onboarded to the Marketing Messages API, and asking for them with every
+    /// template read would put every read at the mercy of that.
+    /// </remarks>
+    Task<TemplateAdLinks> GetAdLinksAsync(string templateId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Uploads the sample image, video or document a media header is reviewed with, and
     /// returns the handle to build the header from.
     /// </summary>
