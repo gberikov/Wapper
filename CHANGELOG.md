@@ -3,7 +3,7 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.6.0
 
 Support for the Marketing Messages API for WhatsApp. Meta stops accepting marketing templates
 on the Cloud API's `/messages` on 13 October 2027, and at once for accounts created from
