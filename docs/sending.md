@@ -116,15 +116,32 @@ await whatsApp.Messages.SendMarketingTemplateAsync(
 
 - `productPolicy`: what happens when the account has not finished onboarding. Left unset,
   Meta's default `CloudApiFallback` applies, and the message quietly goes out through the
-  Cloud API. `Strict` makes it fail instead.
+  Cloud API. `Strict` makes it fail instead. Meta does not say what the fallback does for an
+  account created after 13 April 2027, or for anyone after 13 October 2027, when the Cloud
+  API no longer takes marketing templates; `Strict` is the setting whose behaviour does not
+  depend on the answer.
 - `shareMessageActivity`: overrides, for this message, whether reads and clicks are shared
   with Meta to optimise delivery. Left unset, the account's setting applies.
 - `callbackData`: echoed back on the status webhooks, as for `SendTemplateAsync`. Meta's
   guide says the payload is the Cloud API's, but its request schema for the endpoint does not
   list the field, so check it on your account before relying on it.
 
-It is paced against the same phone number budgets as every other send, and retried the
-same way. There is no reply context: a marketing template does not answer a message.
+It is paced against the same phone number budgets as every other send — throughput and the
+per-recipient pair limit — and retried the same way. Meta does not say whether the Marketing
+Messages API shares the number's Cloud API throughput; this library assumes it does, which
+can only ever make it slower than necessary, never trip `130429`. There is no reply context:
+a marketing template does not answer a message, and replies to it arrive on the ordinary
+`messages` webhook like any other.
+
+**Accepted is not delivered.** The returned `SentMessage.Status` is what Meta said up front.
+`accepted` is the usual answer; `held_for_quality_assessment` and `paused` mean Meta is
+holding the message back for now rather than delivering it straight away. Meta documents the
+values, not what follows each, so treat the status webhook as the outcome, not the send.
+
+**Time to live.** A marketing template can carry a validity period, `Template.TimeToLive`,
+after which Meta stops trying to deliver it — useful for a sale that ends tonight. Meta
+offers it for marketing templates only through the Marketing Messages API; on `/messages` it
+is a utility and authentication feature. See [Managing templates](templates.md#time-to-live).
 
 **Clicks.** Where Meta has enabled it, a tap on a link in a message sent this way arrives on
 the `messages` webhook field as a `MarketingLinkClicked`: which part was tapped, and the
@@ -146,7 +163,15 @@ is traffic that will start failing once the Cloud API stops taking marketing tem
    portfolio. Meta puts the portfolio, not the account, on that delivery's entry, so the
    account is read from `waba_info` into `BusinessAccountId`, and routing uses it too.
 2. Wait until `Account.GetMarketingMessagesSettingsAsync()` reports
-   `OnboardingStatus == MarketingMessagesOnboardingStatus.Onboarded`.
+   `OnboardingStatus == MarketingMessagesOnboardingStatus.Onboarded`. On the way:
+   - `Eligible` — the terms are not accepted yet;
+   - `PendingInternalSetup` — Meta is finishing, which it says takes under ten minutes;
+   - `PendingValidPaymentMethod` — the account needs a payment method in Business Settings.
+
+   The `Ineligible*` statuses do not clear by waiting: the number is on the WhatsApp Business
+   app, the account is restricted or uses the on-behalf-of model, or the country is not
+   served. Until it is `Onboarded`, sends fall back to the Cloud API, or fail with `Strict`.
+   `RawOnboardingStatus` holds a value this library does not know.
 3. Optionally, call `Account.SetMarketingDisabledOnCloudApiAsync(true)`. From then on, a
    marketing template sent to `/messages` fails with `131063` instead of quietly going out
    the old way, and that error is the signal the routing below relies on. Do not set it

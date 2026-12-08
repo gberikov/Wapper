@@ -191,6 +191,32 @@ Meta sends about twenty events on this field and half of them only mean somethin
 Solution Partner; those arrive with `Event` as `Unknown`, `RawEvent` naming them and `Json`
 holding the body they came in.
 
+## The Marketing Messages API
+
+Two events belong to sending marketing templates through the Marketing Messages API (see
+[Sending](sending.md#marketing-templates-and-the-marketing-messages-api)):
+
+- **Accepted terms** arrive as an `AccountUpdated` with
+  `Event == AccountUpdateEvent.MarketingMessagesTermsSigned`, one per account in the business
+  portfolio. Meta puts the portfolio on that delivery's entry and names the account in
+  `waba_info`, so `BusinessAccountId` is the account, `OwnerBusinessId` the portfolio, and
+  `EntryId` whatever the entry said. The partner events (`PartnerAdded`, `PartnerRemoved`)
+  are read the same way. The account still has to reach `Onboarded` before marketing
+  templates actually go through the new endpoint; `Account.GetMarketingMessagesSettingsAsync`
+  says when.
+- **Clicks** arrive on the `messages` field as a `MarketingLinkClicked`, where Meta has
+  enabled them: which part was tapped (`CallToAction` or `Body`) and the `ClickId` Meta also
+  appends to the landing page URL. A click names neither the message nor the customer.
+
+```csharp
+builder.Services.AddWhatsAppWebhookHandler<MarketingOnboarding, AccountUpdated>();
+builder.Services.AddWhatsAppWebhookHandler<Clicks, MarketingLinkClicked>();
+```
+
+Which endpoint a message went through shows on its status: `MessageStatusChanged.ConversationCategory`
+is `marketing_lite` (or `marketing_lite_dynamic` with a max price) through the Marketing
+Messages API, and `marketing` when it fell back to the Cloud API.
+
 ## One endpoint for every tenant
 
 `MapWhatsAppWebhook` checks every delivery against one tenant's app secret. That is right when
@@ -234,7 +260,15 @@ Three things this mode has to decide, and does:
   Tenants that share a secret are fine, however many numbers the delivery names.
 - **A `phone_number_id` that matches no tenant is refused**, with a log line naming it. An
   account-level delivery — a template verdict, an account update — carries no number at all,
-  and falls back to the account on the entry.
+  and falls back to the account on the entry. An entry that names an account in `waba_info`
+  is routed by that account instead, because Meta puts a business portfolio on the entry of
+  accepted terms and partner events.
+- **Once verified, the events are checked too.** The scan only picks a secret; it cannot
+  mirror the parser exactly. So after parsing, every number and account the events name is
+  resolved again, and a delivery naming a tenant on a different secret is refused with 403.
+  Without that, a tenant holding its own app secret could sign a body the scan routes to
+  itself while an event in it is attributed to another tenant. An identifier that matches no
+  tenant — the portfolio on accepted terms — belongs to nobody here and is let through.
 
 The subscription handshake is still checked against the default tenant's `WebhookVerifyToken`:
 a `GET` names no number, so there is nothing to resolve by. That token is one you choose
@@ -376,15 +410,15 @@ way.
 
 | Field | | Why |
 |---|---|---|
-| `messages` | **Required** | The only one that carries anything you send or receive: incoming messages, *and* every delivery status, *and* the out-of-band errors. Without it the endpoint receives nothing at all. |
+| `messages` | **Required** | The only one that carries anything you send or receive: incoming messages, *and* every delivery status, *and* the out-of-band errors — and clicks on marketing messages, where Meta has enabled them. Without it the endpoint receives nothing at all. |
 | `user_preferences` | **Strongly recommended** | Marketing opt-outs. Without it you keep sending marketing templates that are accepted and never delivered, which costs sends and drags the number's quality down. → `MarketingPreferenceChanged` |
 | `message_template_status_update` | If you manage templates | The outcome of review. Creating a template only ever returns `Pending`; approval or rejection arrives here, up to a day later, and nowhere else. → `TemplateStatusChanged` |
 | `phone_number_quality_update` | Recommended | Quality drops, messaging-limit changes, and the throughput upgrade that lets you raise `MessagesPerSecond` from 80 to 1000. → `PhoneNumberQualityChanged` |
 | `message_template_quality_update` | Recommended | The warning before a template is paused. → `TemplateQualityChanged` |
 | `flows` | If you use Flows | Status changes and the monitoring alerts that precede them. → `FlowStatusChanged`, `FlowAlert` |
 | `phone_number_name_update` | If display names change | An approved change is the cue to register the number again — without that the new name never takes effect. → `PhoneNumberNameChanged` |
-| `account_update` | Recommended | Policy violations, restrictions, offboarding, deletion. The only place any of that is reported; everything else surfaces as sends failing for reasons that read like a bug. → `AccountUpdated` |
-| `template_category_update` | If you manage templates | A category change changes the price of every message sent with the template, and the advance notice arrives 24 hours before it. → `TemplateCategoryChanged` |
+| `account_update` | Recommended | Policy violations, restrictions, offboarding, deletion. The only place any of that is reported; everything else surfaces as sends failing for reasons that read like a bug. Also where accepted Marketing Messages API terms arrive. → `AccountUpdated` |
+| `template_category_update` | If you manage templates | A category change changes the price of every message sent with the template, and the advance notice arrives 24 hours before it. It also moves the template between `/messages` and the Marketing Messages API, so an application routing marketing templates needs it. → `TemplateCategoryChanged` |
 | `message_template_components_update` | If you manage templates | A template edited in WhatsApp Manager by somebody else is otherwise invisible until a send fails validation. → `TemplateComponentsChanged` |
 | `security` | Recommended | A two-step verification PIN reset nobody on your side asked for. → `PhoneNumberSecurityChanged` |
 | `account_alerts` | Optional | Messaging limit increases denied or deferred, Official Business Account decisions, a lost profile picture. → `AccountAlert` |
