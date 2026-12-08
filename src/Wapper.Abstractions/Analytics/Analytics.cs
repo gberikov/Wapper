@@ -148,6 +148,12 @@ public enum PricingCategory
     /// <summary>The marketing-lite rate.</summary>
     MarketingLite,
 
+    /// <summary>
+    /// A marketing message sent through the Marketing Messages API with a max price, billed
+    /// at that price or lower.
+    /// </summary>
+    MarketingLiteDynamic,
+
     /// <summary>Not charged: non-template messages, and utility inside a service window.</summary>
     Service,
 
