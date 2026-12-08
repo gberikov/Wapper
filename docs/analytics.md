@@ -37,3 +37,30 @@ Things worth knowing:
 A backwards range is refused here rather than sent: Meta answers one with an empty result,
 which reads exactly like a quiet week.
 
+## Marketing through the Marketing Messages API
+
+Pricing analytics tell the two marketing paths apart. `PricingCategory.MarketingLite` is a
+marketing message sent through the Marketing Messages API, `MarketingLiteDynamic` one sent
+there with a max price, and plain `Marketing` one that went through the Cloud API — including
+a `SendMarketingTemplateAsync` that fell back to it because the account had not finished
+onboarding. Marketing volume still billed as `Marketing` is traffic that stops working once
+the Cloud API refuses marketing templates.
+
+```csharp
+var pricing = await whatsApp.Analytics.GetPricingAsync(
+    new PricingAnalyticsQuery
+    {
+        Start = DateTimeOffset.UtcNow.AddDays(-30),
+        End = DateTimeOffset.UtcNow,
+        Granularity = AnalyticsGranularity.Day,
+        Categories = [PricingCategory.Marketing, PricingCategory.MarketingLite, PricingCategory.MarketingLiteDynamic],
+        Dimensions = [PricingDimension.PricingCategory],
+    },
+    ct);
+```
+
+Clicks and the conversions a Meta Pixel or the Conversions API recorded are not reported here.
+They come from the Marketing API's Insights endpoint, keyed by the ad a marketing template is
+linked to: `Templates.GetAdLinksAsync` reads it. The Insights API itself is outside this
+library.
+
