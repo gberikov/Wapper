@@ -277,6 +277,37 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
             cancellationToken);
     }
 
+    public Task<SentMessage> SendMarketingTemplateAsync(
+        string to,
+        TemplateMessage template,
+        MarketingProductPolicy? productPolicy = null,
+        bool? shareMessageActivity = null,
+        CancellationToken cancellationToken = default)
+    {
+        var payloadTemplate = template.ToPayload();
+
+        return SendAsync(
+            to,
+            replyToMessageId: null,
+            callbackData: null,
+            payload =>
+            {
+                payload.Type = "template";
+                payload.Template = payloadTemplate;
+                payload.ProductPolicy = productPolicy switch
+                {
+                    null => null,
+                    MarketingProductPolicy.CloudApiFallback => "CLOUD_API_FALLBACK",
+                    MarketingProductPolicy.Strict => "STRICT",
+                    _ => throw new ArgumentOutOfRangeException(nameof(productPolicy)),
+                };
+                payload.MessageActivitySharing = shareMessageActivity;
+            },
+            cancellationToken,
+            endpoint: "marketing_messages",
+            operation: "marketing_messages.send_template");
+    }
+
     public async Task MarkAsReadAsync(
         string messageId,
         bool showTyping = false,
@@ -367,7 +398,9 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         string? replyToMessageId,
         string? callbackData,
         Action<SendMessagePayload> build,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string endpoint = "messages",
+        string? operation = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
 
@@ -402,12 +435,14 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
                     Tenant = tenant,
                     Credentials = credentials,
                     Method = HttpMethod.Post,
-                    Path = $"{credentials.PhoneNumberId}/messages",
+                    // The Marketing Messages API shares the phone number, the payload and the
+                    // pacing budgets; only the endpoint differs.
+                    Path = $"{credentials.PhoneNumberId}/{endpoint}",
                     Kind = GraphCallKind.Message,
                     // The message type is in the span name rather than a tag: there are a
                     // dozen of them, so it stays aggregatable, and "template sends are slow"
                     // is exactly the question a trace is opened to answer.
-                    Operation = $"messages.send_{payload.Type}",
+                    Operation = operation ?? $"messages.send_{payload.Type}",
                     // Named so the pair allowance is counted per conversation. Without it the
                     // client would pace the phone number and walk straight into 131056. The
                     // normalised form, so "+7 700 000 00 01" and "77000000001" share one
