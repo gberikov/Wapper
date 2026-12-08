@@ -162,6 +162,37 @@ public class MultiTenantWebhookTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Accepted_terms_resolve_by_the_account_in_waba_info_not_the_portfolio_on_the_entry()
+    {
+        // Meta's MM_LITE_TERMS_SIGNED sample puts a business portfolio on the entry. Routing
+        // by it alone matched no tenant and refused the one event that says the Marketing
+        // Messages API may now be used.
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"2949482758682047","time":1744823932,
+              "changes":[{"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+                "waba_info":{"owner_business_id":"2329417887457253","waba_id":"globex-waba"}}}]}]}
+            """;
+
+        var response = await PostAsync(Body, Sign(Body, GlobexSecret));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Accepted_terms_for_an_account_this_host_does_not_serve_are_refused()
+    {
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"globex-waba",
+              "changes":[{"field":"account_update","value":{"event":"MM_LITE_TERMS_SIGNED",
+                "waba_info":{"owner_business_id":"1","waba_id":"someone-else"}}}]}]}
+            """;
+
+        var response = await PostAsync(Body, Sign(Body, GlobexSecret));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_body_that_names_nothing_is_refused_before_anything_is_parsed()
     {
         const string Body = """{"object":"whatsapp_business_account","entry":[]}""";

@@ -122,6 +122,12 @@ public static class WhatsAppWebhookParser
         var businessAccountId = string.Empty;
         var numbers = new List<string>();
 
+        // The accounts named in waba_info, and the depth of the waba_info object being read.
+        // On MM_LITE_TERMS_SIGNED and the partner events the entry id is a business portfolio,
+        // not an account any tenant is configured with; the account is named here instead.
+        var accounts = new List<string>();
+        var wabaInfoDepth = -1;
+
         try
         {
             while (reader.Read())
@@ -130,15 +136,31 @@ public static class WhatsAppWebhookParser
                     && entryDepth >= 0
                     && reader.CurrentDepth == entryDepth)
                 {
-                    Flush(origins, businessAccountId, numbers);
+                    if (accounts.Count == 0)
+                    {
+                        Flush(origins, businessAccountId, numbers);
+                    }
+
+                    foreach (var account in accounts)
+                    {
+                        Flush(origins, account, numbers);
+                    }
+
                     businessAccountId = string.Empty;
                     numbers.Clear();
+                    accounts.Clear();
 
                     if (origins.Count > MaxOrigins)
                     {
                         return [];
                     }
 
+                    continue;
+                }
+
+                if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == wabaInfoDepth)
+                {
+                    wabaInfoDepth = -1;
                     continue;
                 }
 
@@ -162,6 +184,26 @@ public static class WhatsAppWebhookParser
                 if (reader.CurrentDepth == entryDepth + 1 && reader.ValueTextEquals("id"u8))
                 {
                     businessAccountId = Value(ref reader) ?? string.Empty;
+                }
+                else if (reader.ValueTextEquals("waba_info"u8)
+                    && reader.Read()
+                    && reader.TokenType == JsonTokenType.StartObject)
+                {
+                    wabaInfoDepth = reader.CurrentDepth;
+                }
+                else if (wabaInfoDepth >= 0
+                    && reader.CurrentDepth == wabaInfoDepth + 1
+                    && reader.ValueTextEquals("waba_id"u8)
+                    && Value(ref reader) is { Length: > 0 } account
+                    && !accounts.Contains(account, StringComparer.Ordinal))
+                {
+                    // Capped like the numbers: a delivery naming this many is not Meta's.
+                    if (accounts.Count == MaxOrigins)
+                    {
+                        return [];
+                    }
+
+                    accounts.Add(account);
                 }
                 else if (reader.ValueTextEquals("phone_number_id"u8)
                     && Value(ref reader) is { Length: > 0 } number
@@ -564,7 +606,11 @@ public static class WhatsAppWebhookParser
 
         return new AccountUpdated
         {
-            BusinessAccountId = businessAccountId,
+            // The account the event is about. On MM_LITE_TERMS_SIGNED and the partner events
+            // the entry is a business portfolio, and the account is named in waba_info.
+            BusinessAccountId = Identifier(value.WabaInfo?.WabaId) ?? businessAccountId,
+            EntryId = businessAccountId,
+            OwnerBusinessId = Identifier(value.WabaInfo?.OwnerBusinessId),
             Timestamp = entryTime,
             Event = ParseAccountEvent(value.Event),
             RawEvent = value.Event,
@@ -588,6 +634,14 @@ public static class WhatsAppWebhookParser
         };
     }
 
+    /// <summary>An identifier Meta writes as a string, accepted as a number too.</summary>
+    private static string? Identifier(JsonElement? value) => value?.ValueKind switch
+    {
+        JsonValueKind.String when value.Value.GetString() is { Length: > 0 } text => text,
+        JsonValueKind.Number => value.Value.GetRawText(),
+        _ => null,
+    };
+
     /// <summary>Reads a string property, or nothing when it is absent or not a string.</summary>
     private static string? Property(JsonElement value, string name) =>
         value.TryGetProperty(name, out var property) ? Text(property) : null;
@@ -608,6 +662,7 @@ public static class WhatsAppWebhookParser
         "PHONE_NUMBER_QUALITY_UPDATE" => AccountUpdateEvent.PhoneNumberQualityUpdate,
         "PARTNER_ADDED" => AccountUpdateEvent.PartnerAdded,
         "PARTNER_REMOVED" => AccountUpdateEvent.PartnerRemoved,
+        "MM_LITE_TERMS_SIGNED" => AccountUpdateEvent.MarketingMessagesTermsSigned,
         _ => AccountUpdateEvent.Unknown,
     };
 

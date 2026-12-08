@@ -330,6 +330,47 @@ public class WebhookParserTests
         Assert.True(status.Billable);
     }
 
+    [Theory]
+    // What tells a send that stayed on the Marketing Messages API from one that fell back to
+    // the Cloud API, which is billed as plain "marketing". The max-price category brings a
+    // cost object along that nothing here reads, and must not break the status either.
+    [InlineData("marketing_lite", """{"billable": true, "pricing_model": "PMP", "category": "marketing_lite"}""")]
+    [InlineData("marketing_lite_dynamic", """{"billable": true, "pricing_model": "PMP", "category": "marketing_lite_dynamic", "type": "regular", "cost": {"amount": 0.035, "currency": "USD"}}""")]
+    public void A_Marketing_Messages_API_status_keeps_its_category(string category, string pricing)
+    {
+        var events = WhatsAppWebhookParser.Parse(Delivery($$$"""
+            "statuses": [{
+              "id": "wamid.MM",
+              "status": "delivered",
+              "timestamp": "1755000100",
+              "recipient_id": "79000000001",
+              "conversation": {"id": "conv-1", "origin": {"type": "{{{category}}}"}},
+              "pricing": {{{pricing}}}
+            }]
+            """));
+
+        var status = Assert.IsType<MessageStatusChanged>(Assert.Single(events));
+
+        Assert.Equal(category, status.ConversationCategory);
+        Assert.True(status.Billable);
+    }
+
+    [Fact]
+    public void A_Marketing_Messages_API_status_without_pricing_falls_back_to_the_origin()
+    {
+        var events = WhatsAppWebhookParser.Parse(Delivery("""
+            "statuses": [{
+              "id": "wamid.MM", "status": "sent", "timestamp": "1755000100",
+              "recipient_id": "79000000001",
+              "conversation": {"id": "conv-1", "origin": {"type": "marketing_lite"}}
+            }]
+            """));
+
+        Assert.Equal(
+            "marketing_lite",
+            Assert.IsType<MessageStatusChanged>(Assert.Single(events)).ConversationCategory);
+    }
+
     [Fact]
     public void A_failed_status_carries_the_reason()
     {
