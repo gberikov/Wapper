@@ -144,6 +144,16 @@ internal sealed partial class GraphApiClient(
                         .PenaliseAsync(scope, backoff, cancellationToken)
                         .ConfigureAwait(false);
 
+                    // The Cloud API can name a budget this call does not pace against — an
+                    // account limit on a raw call, say. WaitAsync never looks at that scope,
+                    // so the hold would not delay this call at all and every retry would go
+                    // out at once. Sit the backoff out here instead.
+                    if (!budgets.Any(candidate => candidate.Scope == scope))
+                    {
+                        await Task.Delay(backoff, time, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
                     // MaxWait is what a caller will wait for somebody else's traffic. This
                     // hold is our own backoff, and refusing to sit it out would turn the
                     // retry into the failure: the caller would get a rate-limit exception

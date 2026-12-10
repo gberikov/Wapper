@@ -62,6 +62,33 @@ public class RetryTests
         Assert.True(exception.RetryAfter > TimeSpan.Zero);
     }
 
+    [Theory]
+    [InlineData(GraphCallKind.Other, WhatsAppErrorCodes.BusinessAccountRateLimitReached)]
+    [InlineData(GraphCallKind.Management, WhatsAppErrorCodes.MessageThroughputReached)]
+    [InlineData(GraphCallKind.Message, WhatsAppErrorCodes.PairRateLimitReached)]
+    internal async Task A_rejection_against_a_budget_the_call_does_not_pace_still_waits_out_the_backoff(
+        GraphCallKind kind,
+        int code)
+    {
+        // The hold lands on a scope this call never waits on — an account limit on a raw
+        // call, or a pair limit on a message with no known recipient — so the limiter alone
+        // would let the retry straight through.
+        var handler = StubHttpMessageHandler.Sequence(
+            (HttpStatusCode.BadRequest, Rejection(code)),
+            (HttpStatusCode.OK, Ok));
+        var time = new FakeTimeProvider();
+        var client = CreateClient(handler, time);
+        var started = time.GetUtcNow();
+
+        await Clock.RunAsync(time, client.SendAsync(
+            NewRequest() with { Kind = kind },
+            WhatsAppJsonContext.Default.GraphErrorEnvelope,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.True(time.GetUtcNow() - started >= TimeSpan.FromSeconds(1));
+    }
+
     [Fact]
     public async Task Every_configured_retry_is_actually_spent()
     {
