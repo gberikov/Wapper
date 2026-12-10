@@ -249,10 +249,27 @@ internal sealed partial class GraphApiClient(
 
         try
         {
-            var failure = new WhatsAppApiException(
-                await ParseErrorAsync(response, linked.Token).ConfigureAwait(false),
-                response.StatusCode,
-                RetryAfterOf(response));
+            WhatsAppError error;
+
+            // Reading the error body is bounded by the timeout too, and it fails the same ways
+            // SendOnceAsync's body read does, so it is reported the same way.
+            try
+            {
+                error = await ParseErrorAsync(response, linked.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw TimedOut(request, tenantOptions, "while its error response was being read", exception);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            {
+                throw new WhatsAppException(
+                    $"The error response to {request.Method} {request.DisplayPath} could not be " +
+                    $"read: {exception.Message}",
+                    exception);
+            }
+
+            var failure = new WhatsAppApiException(error, response.StatusCode, RetryAfterOf(response));
 
             WhatsAppDiagnostics.RecordFailure(activity, failure);
             throw failure;
