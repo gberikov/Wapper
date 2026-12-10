@@ -78,7 +78,9 @@ public static class WhatsAppDiagnostics
             return;
         }
 
-        activity.SetStatus(ActivityStatusCode.Error, exception.Message);
+        // No description: an exception message can carry Meta's error_data.details, which may
+        // echo a recipient or a parameter value. The tags below say what went wrong.
+        activity.SetStatus(ActivityStatusCode.Error);
 
         switch (exception)
         {

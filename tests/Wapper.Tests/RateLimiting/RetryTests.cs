@@ -422,6 +422,9 @@ public class RetryTests
         Assert.Equal(WhatsAppErrorCodes.UserOptedOut, activity.GetTagItem("wapper.error_code"));
         Assert.Equal(400, activity.GetTagItem("http.response.status_code"));
 
+        // The message can carry Meta's error_data.details, which may echo customer data.
+        Assert.Null(activity.StatusDescription);
+
         // The recipient is a customer's phone number, and a trace backend is not a place to
         // put one. The business's own number says which of your numbers was slow.
         Assert.Equal("106540352242922", activity.GetTagItem("wapper.phone_number_id"));
