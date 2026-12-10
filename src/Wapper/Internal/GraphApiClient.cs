@@ -144,6 +144,16 @@ internal sealed partial class GraphApiClient(
                         .PenaliseAsync(scope, backoff, cancellationToken)
                         .ConfigureAwait(false);
 
+                    // The Cloud API can name a budget this call does not pace against — an
+                    // account limit on a raw call, say. WaitAsync never looks at that scope,
+                    // so the hold would not delay this call at all and every retry would go
+                    // out at once. Sit the backoff out here instead.
+                    if (!budgets.Any(candidate => candidate.Scope == scope))
+                    {
+                        await Task.Delay(backoff, time, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
                     // MaxWait is what a caller will wait for somebody else's traffic. This
                     // hold is our own backoff, and refusing to sit it out would turn the
                     // retry into the failure: the caller would get a rate-limit exception
@@ -239,10 +249,27 @@ internal sealed partial class GraphApiClient(
 
         try
         {
-            var failure = new WhatsAppApiException(
-                await ParseErrorAsync(response, linked.Token).ConfigureAwait(false),
-                response.StatusCode,
-                RetryAfterOf(response));
+            WhatsAppError error;
+
+            // Reading the error body is bounded by the timeout too, and it fails the same ways
+            // SendOnceAsync's body read does, so it is reported the same way.
+            try
+            {
+                error = await ParseErrorAsync(response, linked.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw TimedOut(request, tenantOptions, "while its error response was being read", exception);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            {
+                throw new WhatsAppException(
+                    $"The error response to {request.Method} {request.DisplayPath} could not be " +
+                    $"read: {exception.Message}",
+                    exception);
+            }
+
+            var failure = new WhatsAppApiException(error, response.StatusCode, RetryAfterOf(response));
 
             WhatsAppDiagnostics.RecordFailure(activity, failure);
             throw failure;

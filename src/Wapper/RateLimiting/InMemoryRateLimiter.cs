@@ -130,12 +130,13 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
         KeepHold(scope, until);
 
         // A bucket built between the lookup and here would never see the hold, because it is
-        // only drained on the way in.
+        // only drained on the way in. What comes out may be a longer hold another caller
+        // merged in, and its owner will find the entry gone, so the bucket gets that one.
         if (_buckets.TryGetValue(scope, out var raced)
-            && _pendingHolds.TryRemove(scope, out _)
-            && !raced.Penalise(duration))
+            && _pendingHolds.TryRemove(scope, out var pending)
+            && !raced.Penalise(time.GetElapsedTime(time.GetTimestamp(), pending)))
         {
-            KeepHold(scope, until);
+            KeepHold(scope, pending);
         }
 
         return ValueTask.CompletedTask;
@@ -243,9 +244,10 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
         {
             // A hold nobody ever came to collect. It has run out, so it would be handed over
             // as a zero-length penalty anyway.
+            // Removed by value, so a hold extended in the meantime is left alone.
             if (until <= now)
             {
-                _pendingHolds.TryRemove(scope, out _);
+                _pendingHolds.TryRemove(KeyValuePair.Create(scope, until));
             }
         }
     }

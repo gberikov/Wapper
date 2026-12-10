@@ -104,10 +104,23 @@ internal static class GraphUsageHeaders
         var highest = 0;
         var minutes = 0;
 
+        // A null list or entry parses without complaint, so it has to be skipped here: this
+        // runs before the response body is read, and throwing would fail a call that may
+        // already have delivered its message.
         foreach (var entries in byBusiness.Values)
         {
+            if (entries is null)
+            {
+                continue;
+            }
+
             foreach (var entry in entries)
             {
+                if (entry is null)
+                {
+                    continue;
+                }
+
                 highest = Math.Max(highest, entry.Highest);
                 minutes = Math.Max(minutes, entry.EstimatedTimeToRegainAccessMinutes);
             }
