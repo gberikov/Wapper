@@ -82,6 +82,19 @@ public class GraphUsageHeadersTests
         Assert.Equal(UsageReading.None, GraphUsageHeaders.ReadAppUsage(response));
     }
 
+    [Theory]
+    [InlineData("""{"1":null}""", 0)]
+    [InlineData("""{"1":[null]}""", 0)]
+    [InlineData("""{"1":[null,{"call_count":90}],"2":null}""", 90)]
+    public void Null_entries_in_the_business_use_case_header_are_skipped(string raw, int expected)
+    {
+        // Valid JSON, so the parser accepts it. The header is read before the body, and
+        // throwing here would fail a send Meta may already have accepted.
+        using var response = WithHeader(GraphUsageHeaders.BusinessUseCaseUsageHeader, raw);
+
+        Assert.Equal(expected, GraphUsageHeaders.ReadBusinessUseCaseUsage(response).HighestPercent);
+    }
+
     [Fact]
     public void A_time_to_regain_access_counts_as_over_the_threshold_whatever_the_percentages_say()
     {
