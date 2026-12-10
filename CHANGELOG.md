@@ -3,6 +3,34 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## 0.6.2
+
+Fixes from a code review of the transport, the limiter and the tracing. Nothing here changes
+what a successful call sends to Meta.
+
+### Fixed
+
+- **A malformed usage header no longer fails a call that went through.** A `null` list or
+  entry in `X-Business-Use-Case-Usage` is valid JSON, and reading it threw a
+  `NullReferenceException` before the response body was read — after Meta may already have
+  accepted the message, so a caller that retried could send it twice. Such entries are now
+  skipped.
+- **A retry waits out its backoff even when the budget Meta named is not one the call
+  paces.** A `Raw` call (unpaced by default) rejected with `80007`, a management call
+  rejected with `130429`, or a message without a known recipient rejected with `131056` put
+  the hold on a budget the call never waits on, and every retry went out at once — extending
+  a block Meta counts rejected calls against. The backoff is now sat out in that case.
+- **A hold recorded before its budget had a bucket can no longer be lost to a race.** Two
+  holds arriving together could leave only the shorter one in force, and the periodic sweep
+  could drop a hold extended while it was being cleaned up. In-memory limiter only.
+- **A media download whose error response stalls or breaks is reported as a
+  `WhatsAppException`.** A timeout while reading the error body surfaced as the caller's own
+  cancellation, and a dropped connection as a raw `IOException`; both are now reported the
+  way the other calls report them.
+- **A failed span no longer carries the exception message as its status description.** It
+  can include Meta's `error_data.details`, which may echo a recipient or a parameter value.
+  The `wapper.error_code`, `wapper.budget` and `error.type` tags are unchanged.
+
 ## 0.6.1
 
 Documentation only: no code in the packages changed. The Marketing Messages API now appears

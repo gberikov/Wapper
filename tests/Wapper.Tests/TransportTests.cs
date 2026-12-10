@@ -101,6 +101,43 @@ public class TransportTests
     }
 
     [Fact]
+    public async Task A_download_whose_error_body_never_arrives_is_reported_as_a_timeout()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        {
+            Content = new StreamContent(new StallingStream()),
+        });
+        var client = CreateClient(
+            handler,
+            configure: options => options.Timeout = TimeSpan.FromMilliseconds(80));
+
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => client.FetchAsync(
+            NewRequest(),
+            new Uri("https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Contains("timeout", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task A_download_whose_error_body_is_cut_off_is_reported_as_unreadable()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        {
+            Content = new StreamContent(new BrokenStream()),
+        });
+        var client = CreateClient(handler);
+
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => client.FetchAsync(
+            NewRequest(),
+            new Uri("https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1"),
+            TestContext.Current.CancellationToken));
+
+        Assert.IsType<IOException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task A_caller_that_gives_up_while_the_body_arrives_still_sees_its_own_cancellation()
     {
         var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
