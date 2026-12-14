@@ -299,6 +299,9 @@ public static class WhatsAppServiceCollectionExtensions
             })
             // Says out loud what is already true: the handler is never rotated, because
             // nothing ever asks the factory for a second one.
-            .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+            .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
+            // The factory's own logging writes request headers at Trace, and before .NET 9
+            // redacts none of them: the access token would land in the log in clear.
+            .RedactLoggedHeaders(["Authorization"]);
     }
 }
