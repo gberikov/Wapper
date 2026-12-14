@@ -3,7 +3,12 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.7.0
+
+The move to .NET 10, now that .NET 8 is out of support, and the fixes from a second code
+review. **Breaking:** the packages target `net10.0` and the Redis package needs
+StackExchange.Redis 3.x; an application still on .NET 8 stays on 0.6.x. Nothing else changes
+what a successful call sends to Meta.
 
 ### Changed
 
