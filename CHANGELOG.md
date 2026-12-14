@@ -5,6 +5,13 @@ and each released version is a bare tag on `master`.
 
 ## Unreleased
 
+### Added
+
+- **`WhatsAppCredentials.AppSecret`.** `MapWhatsAppWebhookForTenants` takes a tenant's app
+  secret from configuration, and now, when there is none, from `IWhatsAppCredentialsProvider`.
+  A host whose tenants live in a database on separate Meta apps had no way to supply one, and
+  every delivery was refused with a 500. Never printed by `ToString()`.
+
 ### Fixed
 
 - **A webhook body that is valid JSON but not shaped as a delivery is handed to

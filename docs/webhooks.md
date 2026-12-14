@@ -246,6 +246,23 @@ public sealed class TenantsFromDatabase(IAccounts accounts) : IWhatsAppWebhookTe
 }
 ```
 
+The secret itself comes from configuration when the tenant has an `AppSecret` there, and
+otherwise from `IWhatsAppCredentialsProvider` — the provider such a host already implements for
+sending. Return the secret of the tenant's Meta app alongside its token:
+
+```csharp
+return new WhatsAppCredentials
+{
+    AccessToken = tenant.AccessToken,
+    PhoneNumberId = tenant.PhoneNumberId,
+    AppId = tenant.AppId,
+    AppSecret = tenant.AppSecret, // never printed by ToString()
+};
+```
+
+A tenant with neither has nothing to verify against, and its deliveries are refused with a 500
+and an error in the log.
+
 Three things this mode has to decide, and does:
 
 - **The body is read before it is verified.** There is no other order available: the signature
