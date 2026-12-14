@@ -106,14 +106,24 @@ app.MapPost("/send/document", async (SendDocument request, IWhatsAppClient whats
 {
     // Upload first, then send by id. The size limit for the type is checked before a byte
     // goes up, and the id stays valid for 30 days.
-    await using var file = File.OpenRead(request.Path);
-    var mediaId = await whatsApp.Media.UploadAsync(file, "application/pdf", Path.GetFileName(request.Path), ct);
+    //
+    // Only files in the outbox folder can be sent, by name. Taking a path from the request
+    // would let anyone who reaches this endpoint mail themselves any file on the host.
+    var fileName = Path.GetFileName(request.FileName);
+    var path = Path.Combine(app.Environment.ContentRootPath, "outbox", fileName);
+    if (string.IsNullOrEmpty(fileName) || !File.Exists(path))
+    {
+        return Results.NotFound();
+    }
+
+    await using var file = File.OpenRead(path);
+    var mediaId = await whatsApp.Media.UploadAsync(file, "application/pdf", fileName, ct);
 
     return await Outbound.SendAsync(() => whatsApp.Messages.SendDocumentAsync(
         request.To,
         MediaSource.FromId(mediaId),
         caption: request.Caption,
-        fileName: Path.GetFileName(request.Path),
+        fileName: fileName,
         cancellationToken: ct));
 });
 
