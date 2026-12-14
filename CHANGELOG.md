@@ -21,6 +21,10 @@ and each released version is a bare tag on `master`.
 - **A Redis that is down at startup no longer fails the container.** The connection the
   library opens itself no longer aborts on the first failed connect, so the limiter falls
   back to local pacing as documented.
+- **A call giving up while a budget is held no longer refills it.** Each cancelled
+  reservation handed its permit back into a bucket the penalty had just drained, so the
+  calls arriving when the hold lifted went out as a burst. Under a hold a returned permit now
+  only pays back a deficit. In-memory and Redis limiters alike.
 - **Sample:** an incoming file is saved by its name alone, so `../` in it cannot write
   outside the inbox, and `/send/document` sends only files from an `outbox` folder instead
   of any path on the host.
