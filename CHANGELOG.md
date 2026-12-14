@@ -14,6 +14,17 @@ and each released version is a bare tag on `master`.
   value and the query string by default, so neither the access token (at `Trace`) nor the
   one-time code `PhoneNumbers.VerifyAsync` sends in the query (at `Information`) reaches the
   log any more.
+- **`Wapper.RateLimiting.Redis` depends on StackExchange.Redis 3.x** (3.5.0), up from 2.x.
+  An application registering its own `IConnectionMultiplexer` needs 3.x as well.
+- **`RedisRateLimiterOptions` are validated at startup.** An empty `KeyPrefix` or a
+  non-positive `KeyLifetime` fails startup rather than the first send.
+- **`FlowReply.ReadResponse` returns `null` for a reply that carried no answers**, as
+  documented, instead of throwing a `JsonException` on the empty string.
+- **Blank secrets are treated as missing.** A whitespace `AppSecret` or `WebhookVerifyToken`
+  is refused with the same logged 500 as an absent one, instead of an unhandled
+  `ArgumentException`. The verify token is compared as a digest, so the time a comparison
+  takes no longer reveals the token's length, and a signature header that cannot be a digest
+  is refused before the body is hashed.
 
 ### Added
 

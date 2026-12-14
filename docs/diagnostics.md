@@ -31,6 +31,13 @@ a trace backend is not a place to put one.
 Nothing is emitted at all until something subscribes, so leaving this alone costs a null check
 per call.
 
+The client sends through an `IHttpClientFactory` client named `Wapper`, so the factory's own
+logging — `System.Net.Http.HttpClient.Wapper.*` — applies to it as well. On .NET 10 that logging
+redacts every header value and the query string by default, which keeps the access token and
+the one-time code `PhoneNumbers.VerifyAsync` sends in the query out of the log. Leave it that
+way: turning the redaction off — `RedactLoggedHeaders(_ => false)`, or the
+`System.Net.Http.DisableUriRedaction` switch — puts both in the log in clear.
+
 ## Testing code that uses Wapper
 
 Everything the client exposes is an interface — `IWhatsAppClient`, `IMessagesApi`,

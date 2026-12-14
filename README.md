@@ -5,6 +5,10 @@ A modern .NET client for the [WhatsApp Cloud API](https://developers.facebook.co
 Targets `net10.0`, trim- and AOT-compatible, and throttles itself so you do not
 have to think about Meta's rate limits.
 
+Requires .NET 10, the current LTS. Versions up to 0.6.x targeted `net8.0`; .NET 8 is out of
+support since November 2026, and an application that cannot move yet stays on 0.6.x — see
+[the changelog](https://github.com/gberikov/Wapper/blob/master/CHANGELOG.md) for what changed.
+
 > **Status: under development.** The public API is still moving. Versions stay on
 > `0.x` until the messaging and webhook surface has been used in anger.
 
