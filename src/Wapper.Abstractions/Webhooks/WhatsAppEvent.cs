@@ -317,13 +317,18 @@ public sealed record FlowReply : IncomingMessage
     /// Metadata for the type from a <see cref="System.Text.Json.Serialization.JsonSerializerContext"/>
     /// of your own, so the read works under trimming and Native AOT.
     /// </param>
-    /// <returns>The answers, or <see langword="null"/> when the document was <c>null</c>.</returns>
+    /// <returns>
+    /// The answers, or <see langword="null"/> when the document was <c>null</c> or the reply
+    /// carried none.
+    /// </returns>
     /// <exception cref="System.Text.Json.JsonException">The answers are not shaped as the type says.</exception>
     public TResponse? ReadResponse<TResponse>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResponse> typeInfo)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
 
-        return System.Text.Json.JsonSerializer.Deserialize(ResponseJson, typeInfo);
+        return string.IsNullOrWhiteSpace(ResponseJson)
+            ? default
+            : System.Text.Json.JsonSerializer.Deserialize(ResponseJson, typeInfo);
     }
 }
 

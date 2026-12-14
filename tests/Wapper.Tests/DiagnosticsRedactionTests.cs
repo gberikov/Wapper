@@ -47,12 +47,13 @@ public class DiagnosticsRedactionTests
     [Fact]
     public async Task A_timeout_names_the_endpoint_and_not_the_code()
     {
-        var (numbers, _, _) = Create(
+        var (numbers, time, _) = Create(
             new HangingHttpMessageHandler(),
-            options => options.Timeout = TimeSpan.FromMilliseconds(50));
+            options => options.Timeout = TimeSpan.FromSeconds(30));
 
-        var exception = await Assert.ThrowsAsync<WhatsAppException>(() =>
-            numbers.VerifyAsync(Code, cancellationToken: TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => Clock.RunAsync(
+            time,
+            numbers.VerifyAsync(Code, cancellationToken: TestContext.Current.CancellationToken)));
 
         Assert.DoesNotContain(Code, exception.Message, StringComparison.Ordinal);
         Assert.Contains("verify_code", exception.Message, StringComparison.Ordinal);

@@ -88,11 +88,13 @@ public class TransportTests
         {
             Content = new StreamContent(new StallingStream()),
         });
+        var time = new FakeTimeProvider();
         var client = CreateClient(
             handler,
-            configure: options => options.Timeout = TimeSpan.FromMilliseconds(80));
+            time: time,
+            configure: options => options.Timeout = TimeSpan.FromSeconds(30));
 
-        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => SendAsync(client));
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => Clock.RunAsync(time, SendAsync(client)));
 
         Assert.IsNotType<TaskCanceledException>(exception);
         Assert.Contains("timeout", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -107,14 +109,16 @@ public class TransportTests
         {
             Content = new StreamContent(new StallingStream()),
         });
+        var time = new FakeTimeProvider();
         var client = CreateClient(
             handler,
-            configure: options => options.Timeout = TimeSpan.FromMilliseconds(80));
+            time: time,
+            configure: options => options.Timeout = TimeSpan.FromSeconds(30));
 
-        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => client.FetchAsync(
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => Clock.RunAsync(time, client.FetchAsync(
             NewRequest(),
             new Uri("https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1"),
-            TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken)));
 
         Assert.Contains("timeout", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);

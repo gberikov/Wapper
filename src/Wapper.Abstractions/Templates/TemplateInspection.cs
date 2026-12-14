@@ -120,6 +120,12 @@ public static partial class TemplateInspection
             }
         }
 
+        // A body is at most 1024 characters and a placeholder takes five, so no template Meta
+        // accepts goes past a couple of hundred. Capped, because a typo such as {{20261213}}
+        // would otherwise build twenty million strings; the list still comes out longer than
+        // any message can fill, so validation still reports the template as unsendable.
+        highest = Math.Min(highest, 1024);
+
         return [.. Enumerable.Range(1, highest).Select(index => $"{{{{{index}}}}}")];
     }
 

@@ -62,7 +62,9 @@ Recorded here so they are not re-litigated:
 - **Packages:** `Wapper.Abstractions` (contracts and DTOs), `Wapper` (client,
   throttling, retries), `Wapper.AspNetCore` (webhook endpoint and dispatch),
   `Wapper.RateLimiting.Redis` (distributed limiter state).
-- **Target framework:** `net8.0` only. Trim- and AOT-compatible, so all
+- **Target framework:** `net10.0` only — the current LTS. Moved off `net8.0` when it
+  reached end of support (November 2026); the next move is to the next LTS, not to an
+  STS release. Trim- and AOT-compatible, so all
   serialization goes through a `JsonSerializerContext` — never reflection-based
   `System.Text.Json` overloads.
 - **Client shape:** a facade `IWhatsAppClient` exposing resource groups

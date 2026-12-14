@@ -56,7 +56,10 @@ internal sealed class Attachments(IWhatsAppClient whatsApp, IHostEnvironment env
         var inbox = Path.Combine(environment.ContentRootPath, "inbox");
         Directory.CreateDirectory(inbox);
 
-        await using var target = File.Create(Path.Combine(inbox, message.FileName ?? message.MediaId));
+        // The file name is the sender's to choose. Only its last segment is kept, so a name
+        // such as ../appsettings.json cannot write outside the inbox.
+        var name = Path.GetFileName(message.FileName);
+        await using var target = File.Create(Path.Combine(inbox, string.IsNullOrEmpty(name) ? message.MediaId : name));
         await media.Content.CopyToAsync(target, ct);
     }
 }

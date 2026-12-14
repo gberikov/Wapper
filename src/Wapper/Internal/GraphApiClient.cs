@@ -228,7 +228,7 @@ internal sealed partial class GraphApiClient(
         // The timeout covers the round trip to the headers. Reading the stream that comes
         // back is bounded by the caller's own token and nothing else: the response is handed
         // out undisposed and read at whatever pace the caller reads it.
-        using var timeout = new CancellationTokenSource(tenantOptions.Timeout);
+        using var timeout = new CancellationTokenSource(tenantOptions.Timeout, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             timeout.Token);
@@ -551,7 +551,7 @@ internal sealed partial class GraphApiClient(
 
         // The shared HttpClient has no timeout of its own so that each tenant can set one.
         // The one source covers the whole call, headers and body alike.
-        using var timeout = new CancellationTokenSource(tenantOptions.Timeout);
+        using var timeout = new CancellationTokenSource(tenantOptions.Timeout, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             timeout.Token);

@@ -22,9 +22,14 @@ raw body, and hands each event to the handlers registered for it. Register a han
 `IncomingMessage` or `WhatsAppEvent` to see everything of that shape.
 
 A delivery carries many events, and Meta's only retry is to send the whole delivery again. So
-a handler that throws does not stop the events behind it from being offered — but the delivery
-is still failed, because swallowing it would lose the message for good. **Handlers have to be
-idempotent**, which they have to be anyway: Meta repeats deliveries of its own accord.
+a handler that throws does not stop the events behind it from being offered, nor the other
+handlers of the same event from running — but the delivery is still failed, because
+swallowing it would lose the message for good. **Handlers have to be idempotent**, which they
+have to be anyway: Meta repeats deliveries of its own accord.
+
+Each event is handled in a service scope of its own. A scoped `DbContext` one event's handler
+left dirty — an insert refused by a unique index on a repeated delivery, say — is not the one
+the next event's handler saves through.
 
 ## What arrives when Meta sends something new
 
@@ -245,6 +250,23 @@ public sealed class TenantsFromDatabase(IAccounts accounts) : IWhatsAppWebhookTe
         await accounts.FindTenantAsync(origin.PhoneNumberId, origin.BusinessAccountId, ct);
 }
 ```
+
+The secret itself comes from configuration when the tenant has an `AppSecret` there, and
+otherwise from `IWhatsAppCredentialsProvider` — the provider such a host already implements for
+sending. Return the secret of the tenant's Meta app alongside its token:
+
+```csharp
+return new WhatsAppCredentials
+{
+    AccessToken = tenant.AccessToken,
+    PhoneNumberId = tenant.PhoneNumberId,
+    AppId = tenant.AppId,
+    AppSecret = tenant.AppSecret, // never printed by ToString()
+};
+```
+
+A tenant with neither has nothing to verify against, and its deliveries are refused with a 500
+and an error in the log.
 
 Three things this mode has to decide, and does:
 

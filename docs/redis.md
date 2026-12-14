@@ -21,6 +21,13 @@ becomes unreachable the limiter logs and falls back to pacing that instance alon
 rejects the overshoot, which the retry path already handles, rather than a Redis blip
 becoming a messaging outage. Set `FallBackToLocal = false` to make it fatal instead.
 
+That holds at startup too: the connection the configuration-string overload opens does not
+abort when Redis is down at the first attempt, so the application starts and paces locally
+until Redis answers. An application that already talks to Redis registers its own
+`IConnectionMultiplexer` — StackExchange.Redis 3.x, which this package depends on — and calls
+the overload without a configuration string; set `AbortOnConnectFail = false` on it for the
+same behaviour. An empty `KeyPrefix` or a `KeyLifetime` that is not positive fails startup.
+
 ## Round trips
 
 A call that is granted at once costs one round trip: one Lua script prices and spends every

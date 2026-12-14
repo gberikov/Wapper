@@ -26,6 +26,13 @@ public class TemplateInspectionTests
     }
 
     [Fact]
+    public void An_absurd_index_is_capped_rather_than_allocated()
+    {
+        // A typo for a date. Uncapped, this builds two billion strings.
+        Assert.Equal(1024, Positional("Due {{2147483647}}").Placeholders().Count);
+    }
+
+    [Fact]
     public void A_name_used_twice_is_one_substitution()
     {
         Assert.Equal(

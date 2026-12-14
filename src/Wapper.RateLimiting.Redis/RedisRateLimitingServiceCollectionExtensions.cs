@@ -21,10 +21,22 @@ public static class RedisRateLimitingServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        var options = services.AddOptions<RedisRateLimiterOptions>();
+
         if (configure is not null)
         {
-            services.Configure(configure);
+            options.Configure(configure);
         }
+
+        // Caught at startup rather than as a Redis error on the first send.
+        options
+            .Validate(
+                static o => !string.IsNullOrEmpty(o.KeyPrefix),
+                "RedisRateLimiterOptions.KeyPrefix must not be empty: the limiter's keys would mix with everything else in the database.")
+            .Validate(
+                static o => o.KeyLifetime > TimeSpan.Zero,
+                "RedisRateLimiterOptions.KeyLifetime must be positive.")
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
 
@@ -61,8 +73,15 @@ public static class RedisRateLimitingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
 
-        services.TryAddSingleton<IConnectionMultiplexer>(
-            _ => ConnectionMultiplexer.Connect(configuration));
+        // Not aborting on a failed first connect: a Redis that is down at startup would
+        // otherwise throw out of the container and take the client with it, instead of the
+        // limiter falling back to local pacing until the connection comes up.
+        services.TryAddSingleton<IConnectionMultiplexer>(_ =>
+        {
+            var options = ConfigurationOptions.Parse(configuration);
+            options.AbortOnConnectFail = false;
+            return ConnectionMultiplexer.Connect(options);
+        });
 
         return services.AddWhatsAppRedisRateLimiting(configure);
     }

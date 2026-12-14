@@ -237,18 +237,25 @@ internal sealed class RedisRateLimiter(
     /// <remarks>
     /// Refund a future permit only at the tail: reusing a cancelled place inside the queue
     /// would give a newcomer the same target as an existing waiter. Interior cancellations
-    /// conservatively leave their permit spent; it refills at the configured rate.
+    /// conservatively leave their permit spent; it refills at the configured rate. Under a
+    /// hold a refund only pays back a deficit, never past zero, so callers giving up during
+    /// the hold cannot refill the drained budget into a burst for when it lifts.
     /// </remarks>
     private const string ReturnScript = """
+        local clock = redis.call('TIME')
+        local now = (tonumber(clock[1]) * 1000) + math.floor(tonumber(clock[2]) / 1000)
+
         for i = 1, #KEYS do
           local burst = tonumber(ARGV[(i * 2) - 1])
           local target = tonumber(ARGV[i * 2])
           local t = tonumber(redis.call('HGET', KEYS[i], 't'))
           local accrued = tonumber(redis.call('HGET', KEYS[i], 'a')) or 0
+          local hold = tonumber(redis.call('HGET', KEYS[i], 'h')) or 0
           -- The target and balance travel through separate floating-point serializations.
           -- Allow rounding noise when recognizing the tail; queued targets are one permit apart.
           if t ~= nil and (t >= 0 or target >= accrued - t - 0.0000001) then
             t = t + 1
+            if hold > now and t > 0 then t = 0 end
             if t > burst then t = burst end
             redis.call('HSET', KEYS[i], 't', t)
           end

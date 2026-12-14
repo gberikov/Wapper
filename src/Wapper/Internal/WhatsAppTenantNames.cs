@@ -22,14 +22,14 @@ namespace Wapper.Internal;
 /// </remarks>
 internal sealed class WhatsAppTenantNames
 {
-    private readonly HashSet<string> names = new(StringComparer.Ordinal) { WhatsAppTenant.Default };
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal) { WhatsAppTenant.Default };
 
     /// <summary>Records a tenant registered in code.</summary>
-    public void Add(string tenant) => names.Add(tenant);
+    public void Add(string tenant) => _names.Add(tenant);
 
     /// <summary>Whether a name has already been recorded.</summary>
-    public bool Contains(string tenant) => names.Contains(tenant);
+    public bool Contains(string tenant) => _names.Contains(tenant);
 
     /// <summary>The recorded names, in no particular order.</summary>
-    public IReadOnlyCollection<string> Registered => names;
+    public IReadOnlyCollection<string> Registered => _names;
 }

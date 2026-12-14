@@ -20,11 +20,13 @@ public static class WhatsAppWebhookServiceCollectionExtensions
     /// <param name="services">The container.</param>
     /// <param name="lifetime">
     /// How long the handler lives. Scoped by default, so it may inject scoped services such
-    /// as a database context.
+    /// as a database context. Each event of a delivery gets a scope of its own, so a context
+    /// one event's handler left dirty is not handed to the next.
     /// </param>
     /// <remarks>
     /// Several handlers may be registered for the same event; all of them run, in the order
-    /// they were registered.
+    /// they were registered, even when one before them throws. The failures are rethrown
+    /// together afterwards, and the delivery is failed so Meta repeats it.
     /// </remarks>
     public static IServiceCollection AddWhatsAppWebhookHandler<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler,

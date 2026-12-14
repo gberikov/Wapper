@@ -71,6 +71,13 @@ public class WebhookSignatureTests
         Assert.False(WhatsAppWebhookSignature.IsVerifyTokenValid("expect", "expected"));
     }
 
+    [Fact]
+    public void A_header_that_cannot_be_a_digest_is_refused()
+    {
+        Assert.False(WhatsAppWebhookSignature.IsValid(Body, "sha256=xyz", AppSecret));
+        Assert.False(WhatsAppWebhookSignature.IsValid(Body, "sha256=" + new string('g', 64), AppSecret));
+    }
+
     private static string Sign(byte[] body, string secret = AppSecret) =>
         "sha256=" + Convert.ToHexString(
             HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body)).ToLowerInvariant();

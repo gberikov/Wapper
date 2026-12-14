@@ -83,7 +83,7 @@ public sealed class RedisRateLimiterTimingTests
         time.Advance(TimeSpan.FromMilliseconds(300));
         acquire.SetResult(Result(1, 1000, 1, "1"));
         time.Advance(TimeSpan.FromMilliseconds(capped ? 900 : 1000));
-        recheck.SetException(new RedisTimeoutException("Response unavailable.", CommandStatus.Sent));
+        recheck.SetException(new RedisTimeoutException(CommandFlags.None, "Response unavailable.", CommandStatus.Sent));
 
         if (capped)
         {
