@@ -21,10 +21,22 @@ public static class RedisRateLimitingServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        var options = services.AddOptions<RedisRateLimiterOptions>();
+
         if (configure is not null)
         {
-            services.Configure(configure);
+            options.Configure(configure);
         }
+
+        // Caught at startup rather than as a Redis error on the first send.
+        options
+            .Validate(
+                static o => !string.IsNullOrEmpty(o.KeyPrefix),
+                "RedisRateLimiterOptions.KeyPrefix must not be empty: the limiter's keys would mix with everything else in the database.")
+            .Validate(
+                static o => o.KeyLifetime > TimeSpan.Zero,
+                "RedisRateLimiterOptions.KeyLifetime must be positive.")
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
 

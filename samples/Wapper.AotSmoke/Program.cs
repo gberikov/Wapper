@@ -25,16 +25,20 @@ builder.Logging.ClearProviders();
 var cloudApi = new FakeCloudApi();
 var seen = new Seen();
 
+// Read from the "WhatsApp" section rather than set in code, so the source-generated binder runs
+// trimmed — a reflection-based one would bind nothing here and fail the handshake below.
+builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+{
+    ["WhatsApp:AccessToken"] = "smoke-token",
+    ["WhatsApp:PhoneNumberId"] = "106540352242922",
+    ["WhatsApp:WhatsAppBusinessAccountId"] = "102290129340398",
+    ["WhatsApp:AppSecret"] = AppSecret,
+    ["WhatsApp:WebhookVerifyToken"] = "smoke-verify",
+});
+
 builder.Services.AddSingleton(seen);
 builder.Services
-    .AddWhatsApp(options =>
-    {
-        options.AccessToken = "smoke-token";
-        options.PhoneNumberId = "106540352242922";
-        options.WhatsAppBusinessAccountId = "102290129340398";
-        options.AppSecret = AppSecret;
-        options.WebhookVerifyToken = "smoke-verify";
-    })
+    .AddWhatsApp()
     .ConfigurePrimaryHttpMessageHandler(() => cloudApi);
 
 builder.Services.AddWhatsAppWebhookHandler<Recorder<TextMessage>, TextMessage>(ServiceLifetime.Singleton);
@@ -43,7 +47,8 @@ builder.Services.AddWhatsAppWebhookHandler<Recorder<UnknownEvent>, UnknownEvent>
 builder.Services.AddWhatsAppWebhookHandler<Recorder<TemplateCategoryChanged>, TemplateCategoryChanged>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<AccountUpdated>, AccountUpdated>(ServiceLifetime.Singleton);
 builder.Services.AddWhatsAppWebhookHandler<Recorder<MarketingLinkClicked>, MarketingLinkClicked>(ServiceLifetime.Singleton);
-builder.Services.AddWhatsAppWebhookHandler<Recorder<WhatsAppEvent>, WhatsAppEvent>(ServiceLifetime.Singleton);
+// Scoped, the default: resolved from the scope each event is dispatched in.
+builder.Services.AddWhatsAppWebhookHandler<Recorder<WhatsAppEvent>, WhatsAppEvent>();
 
 var app = builder.Build();
 app.MapWhatsAppWebhook("/whatsapp");

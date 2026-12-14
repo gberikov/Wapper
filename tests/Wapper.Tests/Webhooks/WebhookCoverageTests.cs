@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Wapper.Webhooks;
 
 namespace Wapper.Tests.Webhooks;
@@ -79,6 +80,25 @@ public class WebhookCoverageTests
         var answers = JsonDocument.Parse(reply.ResponseJson).RootElement;
         Assert.Equal("booking-42", answers.GetProperty("flow_token").GetString());
         Assert.Equal("4", answers.GetProperty("seats").GetString());
+    }
+
+    [Fact]
+    public void A_flow_reply_without_answers_reads_as_none()
+    {
+        const string Body = """
+            {"object":"whatsapp_business_account","entry":[{"id":"W","changes":[{"field":"messages",
+             "value":{"messaging_product":"whatsapp",
+              "metadata":{"display_phone_number":"15550001111","phone_number_id":"106540352242922"},
+              "messages":[{"from":"79000000001","id":"wamid.A","timestamp":"1755000000",
+                           "type":"interactive",
+                           "interactive":{"type":"nfm_reply","nfm_reply":{"name":"flow","body":"Sent"}}}]}}]}]}
+            """;
+
+        var reply = Assert.IsType<FlowReply>(Assert.Single(WhatsAppWebhookParser.Parse(Body)));
+
+        // Documented as null, and used to throw a JsonException on the empty string instead.
+        Assert.Null(reply.ReadResponse(
+            (JsonTypeInfo<Dictionary<string, string>>)JsonSerializerOptions.Default.GetTypeInfo(typeof(Dictionary<string, string>))));
     }
 
     [Fact]

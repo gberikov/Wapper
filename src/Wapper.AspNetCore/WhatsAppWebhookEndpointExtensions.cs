@@ -107,7 +107,7 @@ public static class WhatsAppWebhookEndpointExtensions
             .GetRequiredService<IOptionsMonitor<WhatsAppOptions>>()
             .Get(tenant);
 
-        if (string.IsNullOrEmpty(options.WebhookVerifyToken))
+        if (string.IsNullOrWhiteSpace(options.WebhookVerifyToken))
         {
             Logger(context).LogError(
                 "A webhook verification arrived for tenant '{Tenant}' but no WebhookVerifyToken " +
@@ -341,7 +341,7 @@ public static class WhatsAppWebhookEndpointExtensions
             .GetRequiredService<IOptionsMonitor<WhatsAppOptions>>()
             .Get(tenant);
 
-        if (!string.IsNullOrEmpty(options.AppSecret))
+        if (!string.IsNullOrWhiteSpace(options.AppSecret))
         {
             return new WebhookSecret(tenant, options.AppSecret, null);
         }
@@ -353,7 +353,7 @@ public static class WhatsAppWebhookEndpointExtensions
                 .GetCredentialsAsync(tenant, context.RequestAborted)
                 .ConfigureAwait(false);
 
-            if (!string.IsNullOrEmpty(credentials.AppSecret))
+            if (!string.IsNullOrWhiteSpace(credentials.AppSecret))
             {
                 return new WebhookSecret(tenant, credentials.AppSecret, null);
             }
