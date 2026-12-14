@@ -24,6 +24,9 @@ A small ASP.NET Core backend showing the parts of Wapper most applications reach
    supplied anywhere that is not a developer's machine. `WhatsAppBusinessAccountId` is only
    needed for `POST /subscribe` and `GET /account`.
 2. `dotnet run`, and expose the app on a public https URL (a tunnel is fine while developing).
+   The `/send/*`, `/subscribe` and `/account` endpoints have no authentication: anyone who
+   finds the URL can send messages as your number. Keep the tunnel up only while you are
+   trying things, or put authorization on everything but `/whatsapp` before exposing it.
 3. In the Meta app dashboard, point the WhatsApp webhook at `https://<host>/whatsapp` with the
    verify token from step 1, and subscribe to the webhook fields. `messages` is the only one
    this sample cannot work without; `user_preferences` is what the opt-out handler needs.
@@ -42,7 +45,12 @@ POST /send/buttons
 
 POST /send/template
 {"to": "15550001111", "firstName": "Pablo", "orderNumber": "860198-230332"}
+
+POST /send/document
+{"to": "15550001111", "fileName": "invoice.pdf", "caption": "Your invoice"}
 ```
+
+`/send/document` sends a PDF from the `outbox` folder next to the app, by name only.
 
 ```http
 GET /account

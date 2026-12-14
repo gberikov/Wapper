@@ -11,4 +11,5 @@ internal sealed record SendPromotion(string To, string Template, string Language
 /// <summary>Up to three choices; a list message carries more.</summary>
 internal sealed record SendChoice(string To, string Question, IReadOnlyList<string> Choices);
 
-internal sealed record SendDocument(string To, string Path, string? Caption = null);
+/// <summary>A file name in the sample's <c>outbox</c> folder; never a path.</summary>
+internal sealed record SendDocument(string To, string FileName, string? Caption = null);

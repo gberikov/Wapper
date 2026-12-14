@@ -27,6 +27,23 @@ public class WebhookRoutingTests
     }
 
     [Fact]
+    public void An_entry_nested_in_another_property_does_not_hide_the_real_one()
+    {
+        const string Body = """
+            {"a":{"b":{"entry":[{"id":"decoy"}]}},
+             "object":"whatsapp_business_account","entry":[{"id":"102290129340398","changes":[
+              {"field":"messages",
+               "value":{"messaging_product":"whatsapp",
+                "metadata":{"display_phone_number":"15550001111","phone_number_id":"106540352242922"}}}]}]}
+            """;
+
+        var origin = Assert.Single(WhatsAppWebhookParser.ReadOrigins(Encoding.UTF8.GetBytes(Body)));
+
+        Assert.Equal("106540352242922", origin.PhoneNumberId);
+        Assert.Equal("102290129340398", origin.BusinessAccountId);
+    }
+
+    [Fact]
     public void An_account_named_in_waba_info_replaces_the_portfolio_on_the_entry()
     {
         // MM_LITE_TERMS_SIGNED and the partner events: the entry is a business portfolio no

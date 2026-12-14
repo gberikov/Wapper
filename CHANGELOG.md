@@ -3,6 +3,66 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## Unreleased
+
+### Changed
+
+- **Breaking: the packages target `net10.0` instead of `net8.0`.** .NET 8 reached end of
+  support in November 2026, and .NET 10 is the current LTS. An application still on .NET 8
+  stays on 0.6.x. The `Microsoft.Extensions.*` dependencies move to the 10.0.x floor with it.
+  One consequence is a fix: since 9.0 the HTTP client factory's logging redacts every header
+  value and the query string by default, so neither the access token (at `Trace`) nor the
+  one-time code `PhoneNumbers.VerifyAsync` sends in the query (at `Information`) reaches the
+  log any more.
+- **`Wapper.RateLimiting.Redis` depends on StackExchange.Redis 3.x** (3.5.0), up from 2.x.
+  An application registering its own `IConnectionMultiplexer` needs 3.x as well.
+- **`RedisRateLimiterOptions` are validated at startup.** An empty `KeyPrefix` or a
+  non-positive `KeyLifetime` fails startup rather than the first send.
+- **`FlowReply.ReadResponse` returns `null` for a reply that carried no answers**, as
+  documented, instead of throwing a `JsonException` on the empty string.
+- **Blank secrets are treated as missing.** A whitespace `AppSecret` or `WebhookVerifyToken`
+  is refused with the same logged 500 as an absent one, instead of an unhandled
+  `ArgumentException`. The verify token is compared as a digest, so the time a comparison
+  takes no longer reveals the token's length, and a signature header that cannot be a digest
+  is refused before the body is hashed.
+
+### Added
+
+- **`WhatsAppCredentials.AppSecret`.** `MapWhatsAppWebhookForTenants` takes a tenant's app
+  secret from configuration, and now, when there is none, from `IWhatsAppCredentialsProvider`.
+  A host whose tenants live in a database on separate Meta apps had no way to supply one, and
+  every delivery was refused with a 500. Never printed by `ToString()`.
+
+### Fixed
+
+- **A webhook body that is valid JSON but not shaped as a delivery is handed to
+  `IWhatsAppUnparsedWebhookHandler`.** A `null` in an array or a timestamp out of range threw
+  a raw exception out of the parser, the endpoint answered 500, and Meta redelivered the body
+  for a week. The parser now reports it as a `WhatsAppException`. A reaction whose emoji is
+  `null` reads as removed rather than throwing from `IsRemoved`.
+- **The routing scan only takes `entry` from the root object.** A nested property named
+  `entry` ahead of the real one hid the real one from `ReadOrigins`.
+- **`Placeholders()` and `Validate` no longer try to allocate a list as long as a mistyped
+  index.** `{{20261213}}` in a body built twenty million strings; the list is now capped.
+- **A Redis that is down at startup no longer fails the container.** The connection the
+  library opens itself no longer aborts on the first failed connect, so the limiter falls
+  back to local pacing as documented.
+- **Each webhook event is handled in a service scope of its own.** Every event of a delivery
+  shared the request's scope, so a scoped `DbContext` left dirty by one handler's failed
+  `SaveChanges` — a duplicate refused by a unique index on a redelivery — failed every event
+  after it, on every redelivery.
+- **Every handler of an event runs even when one before it throws.** A throwing
+  `TextMessage` handler skipped the remaining ones, the `IncomingMessage` handlers and the
+  `WhatsAppEvent` catch-all. The failures are now rethrown together afterwards, and the
+  delivery is still failed so Meta repeats it.
+- **A call giving up while a budget is held no longer refills it.** Each cancelled
+  reservation handed its permit back into a bucket the penalty had just drained, so the
+  calls arriving when the hold lifted went out as a burst. Under a hold a returned permit now
+  only pays back a deficit. In-memory and Redis limiters alike.
+- **Sample:** an incoming file is saved by its name alone, so `../` in it cannot write
+  outside the inbox, and `/send/document` sends only files from an `outbox` folder instead
+  of any path on the host.
+
 ## 0.6.2
 
 Fixes from a code review of the transport, the limiter and the tracing. Nothing here changes

@@ -38,16 +38,16 @@ public static class WhatsAppWebhookSignature
             return false;
         }
 
-        var provided = signatureHeader.AsSpan(Prefix.Length);
-
-        Span<byte> expected = stackalloc byte[SHA256.HashSizeInBytes];
-        HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), body, expected);
-
+        // Parsed before the digest is computed: a header that cannot be a digest is refused
+        // without hashing a megabyte of body for it.
         Span<byte> actual = stackalloc byte[SHA256.HashSizeInBytes];
-        if (!TryParseHex(provided, actual))
+        if (!TryParseHex(signatureHeader.AsSpan(Prefix.Length), actual))
         {
             return false;
         }
+
+        Span<byte> expected = stackalloc byte[SHA256.HashSizeInBytes];
+        HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), body, expected);
 
         // Compared in fixed time: a byte-by-byte comparison that returns early leaks how much
         // of a forged digest was right, which is enough to build the rest of it.
@@ -58,7 +58,9 @@ public static class WhatsAppWebhookSignature
     /// Whether the token Meta sent on the verification handshake is the expected one.
     /// </summary>
     /// <remarks>
-    /// Compared in fixed time for the same reason as the signature.
+    /// Compared in fixed time for the same reason as the signature, and as digests rather
+    /// than as the tokens themselves: a fixed-time comparison still returns at once on a
+    /// length mismatch, which would tell a guesser how long the token is.
     /// </remarks>
     public static bool IsVerifyTokenValid(string? provided, string expected)
     {
@@ -69,9 +71,12 @@ public static class WhatsAppWebhookSignature
             return false;
         }
 
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(provided),
-            Encoding.UTF8.GetBytes(expected));
+        Span<byte> providedDigest = stackalloc byte[SHA256.HashSizeInBytes];
+        Span<byte> expectedDigest = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(Encoding.UTF8.GetBytes(provided), providedDigest);
+        SHA256.HashData(Encoding.UTF8.GetBytes(expected), expectedDigest);
+
+        return CryptographicOperations.FixedTimeEquals(providedDigest, expectedDigest);
     }
 
     private static bool TryParseHex(ReadOnlySpan<char> hex, Span<byte> destination)

@@ -118,6 +118,26 @@ public class TokenBucketTests
     }
 
     [Fact]
+    public void Callers_giving_up_under_a_hold_do_not_refill_the_drained_bucket()
+    {
+        var time = new FakeTimeProvider();
+        var bucket = new TokenBucket(burst: 3, permitsPerSecond: 1d, time);
+
+        bucket.TryReserve(Forever, out var first, out _);
+        bucket.TryReserve(Forever, out var second, out _);
+        bucket.Penalise(TimeSpan.FromSeconds(10));
+
+        // Both had been paid for; the hold drained the one spare permit. Giving up now must
+        // not hand their permits back into a bucket the Cloud API has just said is spent.
+        bucket.Cancel(first!);
+        bucket.Cancel(second!);
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(ReserveOutcome.Reserved, bucket.TryReserve(TimeSpan.FromSeconds(1), out _, out var wait));
+        Assert.Equal(TimeSpan.FromSeconds(1), wait);
+    }
+
+    [Fact]
     public void A_penalty_recorded_while_a_reservation_waits_pushes_it_back()
     {
         var time = new FakeTimeProvider();

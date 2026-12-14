@@ -231,8 +231,15 @@ internal sealed class TokenBucket
     /// Gives back the permit a reservation took, when the caller gave up before it was due.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Everything queued behind it moves up one place, because their waits are computed from
     /// their position rather than fixed when they were taken.
+    /// </para>
+    /// <para>
+    /// Under a hold the permit only pays back a deficit, never past zero: the hold drained
+    /// the bucket, and callers giving up while it lasts must not refill it into a burst for
+    /// whoever arrives when it lifts.
+    /// </para>
     /// </remarks>
     public void Cancel(Reservation reservation)
     {
@@ -244,6 +251,11 @@ internal sealed class TokenBucket
             }
 
             _tokens += 1d;
+
+            if (_heldUntilTimestamp > _time.GetTimestamp() && _tokens > 0d)
+            {
+                _tokens = 0d;
+            }
 
             if (_tokens > _burst)
             {
@@ -277,8 +289,10 @@ internal sealed class TokenBucket
             // Drain whatever is banked, and note that no permits accrue while the bucket is
             // held. Meta's counters kept running through the block, so releasing a full
             // burst the moment it lifts would walk straight back into the same rejection.
-            // Reservations already queued keep their places: they were spent before the
-            // block, and they are served at the sustained rate once it lifts.
+            // Reservations already queued keep what they hold: one the balance had already
+            // paid for goes as soon as the hold lifts — at most as many as were queued, and
+            // only when another budget was holding them back — and one still in deficit is
+            // served at the sustained rate after it.
             if (_tokens > 0d)
             {
                 _tokens = 0d;

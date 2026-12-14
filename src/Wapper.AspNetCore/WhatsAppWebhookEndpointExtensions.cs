@@ -107,7 +107,7 @@ public static class WhatsAppWebhookEndpointExtensions
             .GetRequiredService<IOptionsMonitor<WhatsAppOptions>>()
             .Get(tenant);
 
-        if (string.IsNullOrEmpty(options.WebhookVerifyToken))
+        if (string.IsNullOrWhiteSpace(options.WebhookVerifyToken))
         {
             Logger(context).LogError(
                 "A webhook verification arrived for tenant '{Tenant}' but no WebhookVerifyToken " +
@@ -148,7 +148,7 @@ public static class WhatsAppWebhookEndpointExtensions
 
         var secret = tenant is null
             ? await ResolveSecretAsync(context, body.WrittenMemory, logger).ConfigureAwait(false)
-            : Secret(context, tenant, logger);
+            : await SecretAsync(context, tenant, logger).ConfigureAwait(false);
 
         if (secret.Result is { } refusal)
         {
@@ -242,7 +242,7 @@ public static class WhatsAppWebhookEndpointExtensions
                 return false;
             }
 
-            var secret = Secret(context, owner, logger);
+            var secret = await SecretAsync(context, owner, logger).ConfigureAwait(false);
 
             if (string.Equals(secret.AppSecret, verified.AppSecret, StringComparison.Ordinal))
             {
@@ -330,22 +330,45 @@ public static class WhatsAppWebhookEndpointExtensions
     private readonly record struct WebhookSecret(string Tenant, string? AppSecret, IResult? Result);
 
     /// <summary>Reads one named tenant's app secret.</summary>
-    private static WebhookSecret Secret(HttpContext context, string tenant, ILogger logger)
+    /// <remarks>
+    /// Configuration first, so a secret written in <c>appsettings</c> keeps working exactly as
+    /// before. Without one there, the credentials provider is asked: a host keeping its tenants
+    /// in a database already implements it, and it is where a per-app secret belongs.
+    /// </remarks>
+    private static async ValueTask<WebhookSecret> SecretAsync(HttpContext context, string tenant, ILogger logger)
     {
         var options = context.RequestServices
             .GetRequiredService<IOptionsMonitor<WhatsAppOptions>>()
             .Get(tenant);
 
-        if (!string.IsNullOrEmpty(options.AppSecret))
+        if (!string.IsNullOrWhiteSpace(options.AppSecret))
         {
             return new WebhookSecret(tenant, options.AppSecret, null);
+        }
+
+        try
+        {
+            var credentials = await context.RequestServices
+                .GetRequiredService<IWhatsAppCredentialsProvider>()
+                .GetCredentialsAsync(tenant, context.RequestAborted)
+                .ConfigureAwait(false);
+
+            if (!string.IsNullOrWhiteSpace(credentials.AppSecret))
+            {
+                return new WebhookSecret(tenant, credentials.AppSecret, null);
+            }
+        }
+        catch (WhatsAppConfigurationException)
+        {
+            // A tenant with no credentials at all has no secret either; refused below. Any
+            // other failure — a store that is down — escapes as a 500 Meta will retry.
         }
 
         // Refusing is the only safe answer. Accepting unsigned deliveries would let anyone
         // who learns the URL feed events into the application.
         logger.LogError(
-            "A webhook delivery arrived for tenant '{Tenant}' but no AppSecret is configured, " +
-            "so it cannot be verified.",
+            "A webhook delivery arrived for tenant '{Tenant}' but no AppSecret is configured " +
+            "or supplied by the credentials provider, so it cannot be verified.",
             tenant);
 
         return new WebhookSecret(
@@ -410,7 +433,7 @@ public static class WhatsAppWebhookEndpointExtensions
                 return Refused();
             }
 
-            var secret = Secret(context, tenant, logger);
+            var secret = await SecretAsync(context, tenant, logger).ConfigureAwait(false);
             if (secret.Result is not null)
             {
                 return secret;
@@ -447,8 +470,9 @@ public static class WhatsAppWebhookEndpointExtensions
     /// <remarks>
     /// <para>
     /// One delivery carries many events. A handler that throws on the third must not stop the
-    /// fourth from being seen, so each is dispatched on its own and a failure is logged and
-    /// stepped over — otherwise one poisonous event silently costs you every event behind it.
+    /// fourth from being seen, so each is dispatched on its own, in a service scope of its
+    /// own, and a failure is logged and stepped over — otherwise one poisonous event silently
+    /// costs you every event behind it.
     /// </para>
     /// <para>
     /// The delivery is still failed at the end, because Meta redelivering it is the only
@@ -464,15 +488,23 @@ public static class WhatsAppWebhookEndpointExtensions
         ILogger logger)
     {
         var dispatcher = context.RequestServices.GetRequiredService<WhatsAppWebhookDispatcher>();
+        var scopes = context.RequestServices.GetRequiredService<IServiceScopeFactory>();
         var failed = 0;
 
         foreach (var notification in events)
         {
             try
             {
-                await dispatcher
-                    .DispatchAsync(context.RequestServices, notification, context.RequestAborted)
-                    .ConfigureAwait(false);
+                // A scope per event, not per delivery: a scoped DbContext left dirty by one
+                // event's failed SaveChanges would otherwise fail every event after it, and
+                // every redelivery of the batch with them.
+                var scope = scopes.CreateAsyncScope();
+                await using (scope.ConfigureAwait(false))
+                {
+                    await dispatcher
+                        .DispatchAsync(scope.ServiceProvider, notification, context.RequestAborted)
+                        .ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {
