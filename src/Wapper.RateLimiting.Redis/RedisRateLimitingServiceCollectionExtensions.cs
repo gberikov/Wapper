@@ -61,8 +61,15 @@ public static class RedisRateLimitingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
 
-        services.TryAddSingleton<IConnectionMultiplexer>(
-            _ => ConnectionMultiplexer.Connect(configuration));
+        // Not aborting on a failed first connect: a Redis that is down at startup would
+        // otherwise throw out of the container and take the client with it, instead of the
+        // limiter falling back to local pacing until the connection comes up.
+        services.TryAddSingleton<IConnectionMultiplexer>(_ =>
+        {
+            var options = ConfigurationOptions.Parse(configuration);
+            options.AbortOnConnectFail = false;
+            return ConnectionMultiplexer.Connect(options);
+        });
 
         return services.AddWhatsAppRedisRateLimiting(configure);
     }
