@@ -2,7 +2,7 @@
 
 A modern .NET client for the [WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/).
 
-Targets `net8.0`, trim- and AOT-compatible, and throttles itself so you do not
+Targets `net10.0`, trim- and AOT-compatible, and throttles itself so you do not
 have to think about Meta's rate limits.
 
 > **Status: under development.** The public API is still moving. Versions stay on

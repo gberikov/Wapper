@@ -5,6 +5,16 @@ and each released version is a bare tag on `master`.
 
 ## Unreleased
 
+### Changed
+
+- **Breaking: the packages target `net10.0` instead of `net8.0`.** .NET 8 reached end of
+  support in November 2026, and .NET 10 is the current LTS. An application still on .NET 8
+  stays on 0.6.x. The `Microsoft.Extensions.*` dependencies move to the 10.0.x floor with it.
+  One consequence is a fix: since 9.0 the HTTP client factory's logging redacts every header
+  value and the query string by default, so neither the access token (at `Trace`) nor the
+  one-time code `PhoneNumbers.VerifyAsync` sends in the query (at `Information`) reaches the
+  log any more.
+
 ### Added
 
 - **`WhatsAppCredentials.AppSecret`.** `MapWhatsAppWebhookForTenants` takes a tenant's app
@@ -21,8 +31,6 @@ and each released version is a bare tag on `master`.
   `null` reads as removed rather than throwing from `IsRemoved`.
 - **The routing scan only takes `entry` from the root object.** A nested property named
   `entry` ahead of the real one hid the real one from `ReadOrigins`.
-- **The access token is redacted from the HTTP client factory's logs.** At `Trace` its
-  logging writes request headers, and before .NET 9 it redacts none of them.
 - **`Placeholders()` and `Validate` no longer try to allocate a list as long as a mistyped
   index.** `{{20261213}}` in a body built twenty million strings; the list is now capped.
 - **A Redis that is down at startup no longer fails the container.** The connection the

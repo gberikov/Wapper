@@ -284,8 +284,8 @@ public static class WhatsAppWebhookParser
 
         // Lower case because that is what every digest in the ecosystem is written in,
         // Meta's own signature header included, so a key is comparable to one written by
-        // hand. ToHexStringLower is .NET 9; this targets net8.0.
-        return Convert.ToHexString(digest).ToLowerInvariant();
+        // hand.
+        return Convert.ToHexStringLower(digest);
     }
 
     /// <inheritdoc cref="DeliveryKey(ReadOnlySpan{byte})" />

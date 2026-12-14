@@ -55,8 +55,9 @@ dotnet_style_null_propagation = true:suggestion
 dotnet_style_coalesce_expression = true:suggestion
 dotnet_style_readonly_field = true:warning
 
-# Accessibility modifiers are always explicit
-dotnet_style_require_accessibility_modifiers = always:warning
+# Accessibility modifiers are always explicit, except on interface members, which are public
+# by definition. The .NET 10 analyzers apply "always" to those too; the code never did.
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
 
 # Naming: private fields are _camelCase
 dotnet_naming_rule.private_fields_underscored.symbols = private_fields
