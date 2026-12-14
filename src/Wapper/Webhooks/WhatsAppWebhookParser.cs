@@ -67,18 +67,29 @@ public static class WhatsAppWebhookParser
 
         var events = new List<WhatsAppEvent>();
 
-        foreach (var entry in payload.Entry)
+        try
         {
-            // The only timestamp an account-level change carries. Messages and statuses
-            // bring their own and use this one merely as a fallback.
-            var entryTime = entry.Time is { } seconds
-                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                : default;
-
-            foreach (var change in entry.Changes ?? [])
+            foreach (var entry in payload.Entry)
             {
-                Collect(change.Field, change.Value, entry.Id ?? string.Empty, entryTime, events);
+                // The only timestamp an account-level change carries. Messages and statuses
+                // bring their own and use this one merely as a fallback.
+                var entryTime = entry.Time is { } seconds
+                    ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                    : default;
+
+                foreach (var change in entry.Changes ?? [])
+                {
+                    Collect(change.Field, change.Value, entry.Id ?? string.Empty, entryTime, events);
+                }
             }
+        }
+        catch (Exception exception) when (exception is not WhatsAppException)
+        {
+            // A null where an object was expected, a timestamp out of range: the JSON was
+            // valid but not shaped as a delivery. Reported like any other unreadable body, so
+            // the endpoint hands it to the unparsed-webhook handler instead of answering 500
+            // and having Meta repeat it for a week.
+            throw new WhatsAppException("The webhook body is not shaped as a Cloud API delivery.", exception);
         }
 
         return events;
@@ -178,7 +189,10 @@ public static class WhatsAppWebhookParser
 
                 if (entryDepth < 0)
                 {
-                    if (reader.ValueTextEquals("entry"u8)
+                    // On the root object only: an "entry" nested in some other property
+                    // would otherwise be taken for the real one and hide it from the scan.
+                    if (reader.CurrentDepth == 1
+                        && reader.ValueTextEquals("entry"u8)
                         && reader.Read()
                         && reader.TokenType == JsonTokenType.StartArray)
                     {
@@ -1052,7 +1066,8 @@ public static class WhatsAppWebhookParser
             "reaction" when message.Reaction?.MessageId is { } reactedTo => New<ReactionMessage>(common) with
             {
                 MessageId = reactedTo,
-                Emoji = message.Reaction.Emoji,
+                // Meta writes a removed reaction as an empty emoji; a null is read the same way.
+                Emoji = message.Reaction.Emoji ?? string.Empty,
             },
             "interactive" => Interactive(common, message.Interactive, raw),
             // A template quick-reply arrives as its own message type carrying the payload the

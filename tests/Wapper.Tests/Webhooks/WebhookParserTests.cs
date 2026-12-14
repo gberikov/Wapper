@@ -564,4 +564,30 @@ public class WebhookParserTests
     {
         Assert.Throws<WhatsAppException>(() => WhatsAppWebhookParser.Parse(body));
     }
+
+    [Theory]
+    // A timestamp in milliseconds: a valid long, out of DateTimeOffset's range in seconds.
+    [InlineData("""{"entry":[{"id":"W","time":1755000000000000,"changes":[]}]}""")]
+    // A null where an entry belongs.
+    [InlineData("""{"entry":[null]}""")]
+    public void Valid_json_shaped_wrong_is_reported_rather_than_thrown_raw(string body)
+    {
+        // Anything but a WhatsAppException escapes the endpoint as a 500, bypassing the
+        // unparsed-webhook handler and setting Meta redelivering for a week.
+        Assert.Throws<WhatsAppException>(() => WhatsAppWebhookParser.Parse(body));
+    }
+
+    [Fact]
+    public void A_null_reaction_emoji_reads_as_a_removed_reaction()
+    {
+        var events = WhatsAppWebhookParser.Parse("""
+            {"object":"whatsapp_business_account","entry":[{"id":"W","changes":[{"field":"messages",
+             "value":{"messaging_product":"whatsapp",
+              "metadata":{"display_phone_number":"15550001111","phone_number_id":"P"},
+              "messages":[{"from":"79000000001","id":"wamid.R","timestamp":"1755000000","type":"reaction",
+                           "reaction":{"message_id":"wamid.A","emoji":null}}]}}]}]}
+            """);
+
+        Assert.True(Assert.IsType<ReactionMessage>(Assert.Single(events)).IsRemoved);
+    }
 }
