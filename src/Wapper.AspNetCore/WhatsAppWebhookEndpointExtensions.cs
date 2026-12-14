@@ -470,8 +470,9 @@ public static class WhatsAppWebhookEndpointExtensions
     /// <remarks>
     /// <para>
     /// One delivery carries many events. A handler that throws on the third must not stop the
-    /// fourth from being seen, so each is dispatched on its own and a failure is logged and
-    /// stepped over — otherwise one poisonous event silently costs you every event behind it.
+    /// fourth from being seen, so each is dispatched on its own, in a service scope of its
+    /// own, and a failure is logged and stepped over — otherwise one poisonous event silently
+    /// costs you every event behind it.
     /// </para>
     /// <para>
     /// The delivery is still failed at the end, because Meta redelivering it is the only
@@ -487,15 +488,23 @@ public static class WhatsAppWebhookEndpointExtensions
         ILogger logger)
     {
         var dispatcher = context.RequestServices.GetRequiredService<WhatsAppWebhookDispatcher>();
+        var scopes = context.RequestServices.GetRequiredService<IServiceScopeFactory>();
         var failed = 0;
 
         foreach (var notification in events)
         {
             try
             {
-                await dispatcher
-                    .DispatchAsync(context.RequestServices, notification, context.RequestAborted)
-                    .ConfigureAwait(false);
+                // A scope per event, not per delivery: a scoped DbContext left dirty by one
+                // event's failed SaveChanges would otherwise fail every event after it, and
+                // every redelivery of the batch with them.
+                var scope = scopes.CreateAsyncScope();
+                await using (scope.ConfigureAwait(false))
+                {
+                    await dispatcher
+                        .DispatchAsync(scope.ServiceProvider, notification, context.RequestAborted)
+                        .ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {

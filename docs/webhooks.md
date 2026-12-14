@@ -22,9 +22,14 @@ raw body, and hands each event to the handlers registered for it. Register a han
 `IncomingMessage` or `WhatsAppEvent` to see everything of that shape.
 
 A delivery carries many events, and Meta's only retry is to send the whole delivery again. So
-a handler that throws does not stop the events behind it from being offered — but the delivery
-is still failed, because swallowing it would lose the message for good. **Handlers have to be
-idempotent**, which they have to be anyway: Meta repeats deliveries of its own accord.
+a handler that throws does not stop the events behind it from being offered, nor the other
+handlers of the same event from running — but the delivery is still failed, because
+swallowing it would lose the message for good. **Handlers have to be idempotent**, which they
+have to be anyway: Meta repeats deliveries of its own accord.
+
+Each event is handled in a service scope of its own. A scoped `DbContext` one event's handler
+left dirty — an insert refused by a unique index on a repeated delivery, say — is not the one
+the next event's handler saves through.
 
 ## What arrives when Meta sends something new
 
