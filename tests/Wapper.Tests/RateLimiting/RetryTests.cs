@@ -126,10 +126,10 @@ public class RetryTests
             new StubCredentialsProvider(Credentials),
             new InMemoryRateLimiter(time),
             new StaticOptionsMonitor<WhatsAppOptions>(
-                new WhatsAppOptions { Timeout = TimeSpan.FromMilliseconds(50) }),
+                new WhatsAppOptions { Timeout = TimeSpan.FromSeconds(30) }),
             time);
 
-        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => SendAsync(client));
+        var exception = await Assert.ThrowsAsync<WhatsAppException>(() => Clock.RunAsync(time, SendAsync(client)));
 
         Assert.IsNotType<TaskCanceledException>(exception);
         Assert.Contains("timeout", exception.Message, StringComparison.OrdinalIgnoreCase);
