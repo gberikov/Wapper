@@ -3,6 +3,28 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## Unreleased
+
+### Fixed
+
+- **A webhook body that is valid JSON but not shaped as a delivery is handed to
+  `IWhatsAppUnparsedWebhookHandler`.** A `null` in an array or a timestamp out of range threw
+  a raw exception out of the parser, the endpoint answered 500, and Meta redelivered the body
+  for a week. The parser now reports it as a `WhatsAppException`. A reaction whose emoji is
+  `null` reads as removed rather than throwing from `IsRemoved`.
+- **The routing scan only takes `entry` from the root object.** A nested property named
+  `entry` ahead of the real one hid the real one from `ReadOrigins`.
+- **The access token is redacted from the HTTP client factory's logs.** At `Trace` its
+  logging writes request headers, and before .NET 9 it redacts none of them.
+- **`Placeholders()` and `Validate` no longer try to allocate a list as long as a mistyped
+  index.** `{{20261213}}` in a body built twenty million strings; the list is now capped.
+- **A Redis that is down at startup no longer fails the container.** The connection the
+  library opens itself no longer aborts on the first failed connect, so the limiter falls
+  back to local pacing as documented.
+- **Sample:** an incoming file is saved by its name alone, so `../` in it cannot write
+  outside the inbox, and `/send/document` sends only files from an `outbox` folder instead
+  of any path on the host.
+
 ## 0.6.2
 
 Fixes from a code review of the transport, the limiter and the tracing. Nothing here changes
