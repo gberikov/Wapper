@@ -26,7 +26,12 @@ jobs:
           # gives it nothing to walk.
           fetch-depth: 0
 
+      # The SDK comes from global.json; the tests target net8.0 and need its runtime, which
+      # the runner images stop shipping now that .NET 8 is out of support.
       - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+          dotnet-version: 8.0.x
 
       - name: Restore
         run: dotnet restore Wapper.slnx
