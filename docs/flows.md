@@ -65,6 +65,36 @@ await whatsApp.Messages.SendFlowAsync(
     cancellationToken: ct);
 ```
 
+## From a template
+
+`SendFlowAsync` works inside the 24-hour customer service window. Outside it, send a template
+with [a button that opens the Flow](templates.md#buttons-that-open-a-flow):
+
+```csharp
+await whatsApp.Messages.SendTemplateAsync(
+    customer,
+    new TemplateMessage
+    {
+        Name = "booking_reminder",
+        Language = "en_US",
+        Components =
+        [
+            TemplateComponent.FlowButton(
+                index: 0,
+                flowToken: $"booking:{bookingId}",
+                dataJson: """{"seats":4}"""),
+        ],
+    },
+    cancellationToken: ct);
+```
+
+The component goes on every send, even when there is nothing to hand the first screen: Meta
+refuses the message without it, with `131008`. A button whose Flow asks its endpoint for the
+first screen takes no `dataJson`, and Meta refuses one with `131009`; put what the endpoint
+needs behind the token. `Template.Validate` catches both beforehand.
+
+## The reply
+
 What the customer fills in comes back on the webhook as a `FlowReply`, whose `ResponseJson` is
 the document the Flow's own screens produced — its shape is yours, so it is handed over as
 written:
@@ -72,6 +102,8 @@ written:
 ```csharp
 builder.Services.AddWhatsAppWebhookHandler<Bookings, FlowReply>();
 ```
+
+## Endpoints and monitoring
 
 A Flow that talks to an endpoint needs one more thing, and will not run without it: the public
 key Meta encrypts that traffic with.

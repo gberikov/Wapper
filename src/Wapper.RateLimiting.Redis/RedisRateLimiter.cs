@@ -34,6 +34,11 @@ namespace Wapper.RateLimiting.Redis;
 /// arrived while it did; a call granted at once makes none.
 /// </para>
 /// <para>
+/// A hold on one budget of a call is passed down to the ones after it, which are narrower.
+/// Left alone they would go on earning permits nobody can use, pay off everybody queued on
+/// them, and release them together the moment the hold lifts.
+/// </para>
+/// <para>
 /// Time comes from Redis rather than from the callers. Instances disagree about the clock,
 /// and a bucket refilled against a fast instance's clock hands out permits that were never
 /// earned.
@@ -144,6 +149,7 @@ internal sealed class RedisRateLimiter(
         local ttl = tonumber(ARGV[2])
 
         local wait = 0
+        local outerHold = 0
         local tokens = {}
         local limiting = 1
         local holds = {}
@@ -156,6 +162,8 @@ internal sealed class RedisRateLimiter(
           local ratePerMs = tonumber(ARGV[2 + (i * 2)])
 
           local t, hold, accrued = refill(KEYS[i], burst, ratePerMs, now)
+          if outerHold > hold then hold = outerHold end
+          outerHold = hold
           local budgetWait = wait_for(t, hold, ratePerMs, now)
 
           if budgetWait > maxWait then
@@ -197,9 +205,10 @@ internal sealed class RedisRateLimiter(
     /// How much longer a granted call has to wait, as things stand now.
     /// </summary>
     /// <remarks>
-    /// Reads only. Each budget is refilled on paper to see how far its count has got towards
-    /// the target the grant named; a hold recorded since stops the count and is waited out
-    /// on top. Zero means every permit is due.
+    /// Each budget is refilled on paper to see how far its count has got towards the target the
+    /// grant named; a hold recorded since stops the count and is waited out on top. Zero means
+    /// every permit is due. Writes only to pass a hold down, and only to a key that still
+    /// exists: one created here would never expire.
     /// </remarks>
     private const string RecheckScript = RefillFunction + """
 
@@ -208,6 +217,7 @@ internal sealed class RedisRateLimiter(
 
         local wait = 0
         local limiting = 1
+        local outerHold = 0
 
         for i = 1, #KEYS do
           local burst = tonumber(ARGV[(i * 3) - 2])
@@ -215,6 +225,14 @@ internal sealed class RedisRateLimiter(
           local target = tonumber(ARGV[i * 3])
 
           local t, hold, accrued = refill(KEYS[i], burst, ratePerMs, now)
+
+          if outerHold > hold and outerHold > now then
+            hold = outerHold
+            if redis.call('EXISTS', KEYS[i]) == 1 then
+              redis.call('HSET', KEYS[i], 't', t, 's', now, 'h', hold, 'a', accrued)
+            end
+          end
+          outerHold = hold
 
           local budgetWait = 0
           if ratePerMs < 1000000000 and accrued < target then
@@ -254,8 +272,11 @@ internal sealed class RedisRateLimiter(
           -- The target and balance travel through separate floating-point serializations.
           -- Allow rounding noise when recognizing the tail; queued targets are one permit apart.
           if t ~= nil and (t >= 0 or target >= accrued - t - 0.0000001) then
+            local before = t
             t = t + 1
-            if hold > now and t > 0 then t = 0 end
+            -- What was already banked stays: a hold passed down from a broader budget
+            -- drained nothing here.
+            if hold > now and t > 0 then t = math.max(before, 0) end
             if t > burst then t = burst end
             redis.call('HSET', KEYS[i], 't', t)
           end

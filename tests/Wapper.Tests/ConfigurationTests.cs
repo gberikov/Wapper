@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Wapper.RateLimiting;
+using Wapper.Internal;
 using Wapper.Tests.Fakes;
 
 namespace Wapper.Tests;
@@ -165,7 +166,9 @@ public class OptionsCredentialsProviderTests
             {
                 AccessToken = token,
                 PhoneNumberId = phoneNumberId,
-            }));
+            }),
+            new WhatsAppTenantNames(),
+            configuration: null);
 
         var exception = await Assert.ThrowsAsync<WhatsAppConfigurationException>(async () =>
             await provider.GetCredentialsAsync("acme", TestContext.Current.CancellationToken));
@@ -174,6 +177,43 @@ public class OptionsCredentialsProviderTests
         // The message has to say which tenant, or a multi-tenant host cannot act on it.
         Assert.Contains("acme", exception.Message, StringComparison.Ordinal);
         Assert.Contains(nameof(IWhatsAppCredentialsProvider), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "111")]
+    [InlineData("acme", "222")]
+    // Configuration keys ignore case, so this is the same entry and the same number.
+    [InlineData("ACME", "222")]
+    // Never in a section, but given a number of its own through the options system.
+    [InlineData("in-code", "333")]
+    [InlineData("acmE2", null)]
+    // Not a name but a path into another tenant's entry.
+    [InlineData("acme:PhoneNumberId", null)]
+    public async Task A_mistyped_tenant_never_sends_as_the_default_number(string tenant, string? expected)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["WhatsApp:AccessToken"] = "default-token",
+                ["WhatsApp:PhoneNumberId"] = "111",
+                ["WhatsApp:Tenants:acme:PhoneNumberId"] = "222",
+            })
+            .Build());
+        services.AddWhatsApp();
+        services.Configure<WhatsAppOptions>("in-code", options => options.PhoneNumberId = "333");
+        var provider = services.BuildServiceProvider().GetRequiredService<IWhatsAppCredentialsProvider>();
+
+        if (expected is null)
+        {
+            var exception = await Assert.ThrowsAsync<WhatsAppConfigurationException>(async () =>
+                await provider.GetCredentialsAsync(tenant, TestContext.Current.CancellationToken));
+            Assert.Contains(tenant, exception.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var credentials = await provider.GetCredentialsAsync(tenant, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, credentials.PhoneNumberId);
     }
 
     [Fact]

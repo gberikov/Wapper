@@ -3,6 +3,92 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## Unreleased
+
+Customers who hide their phone number behind a username, templates that open a Flow, and fixes
+from two external code reviews.
+
+### Added
+
+- **Template buttons that open a Flow**, the only way to offer one outside the 24-hour window.
+  Create them with `TemplateButton.FlowById`, `FlowByName` or `FlowFromJson`, and send them with
+  `TemplateComponent.FlowButton`. `Template.Validate` knows that Meta refuses a message that
+  leaves the button out.
+- **File names on documents in headers**: `fileName` on `TemplateParameter.FromDocument` and
+  `InteractiveHeader.FromDocument`.
+- **Voice messages**: an overload of `SendAudioAsync` that takes `voice`.
+- **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
+  customer who has a username, and their messages, statuses and marketing opt-outs used to
+  arrive as `UnknownEvent`. They are now the typed events they should be:
+  - `IncomingMessage` gains `FromPhoneNumber`, `FromUserId`, `FromParentUserId` and `Username`;
+  - `MessageStatusChanged` gains `RecipientUserId` and `RecipientParentUserId`;
+  - `MarketingPreferenceChanged` gains `UserId` and `ParentUserId`;
+  - `SystemMessage` gains `NewUserId`, `PreviousUserId` and their parent counterparts, and the
+    `user_changed_user_id` notice is read.
+- **Every send takes a business-scoped user id** where it takes a phone number.
+- **`WhatsAppErrorCodes.BusinessManagementRateLimitReached` (`80008`)**, the code the Graph API
+  documents for the hourly account limit. It is paced and retried as `80007` is; it used to be
+  an unknown error that was neither.
+
+### Changed
+
+- **`IMessagesApi` has one more method**, the `SendAudioAsync` overload, which an implementer of
+  the interface has to add.
+- **An assembly that calls `TemplateParameter.FromDocument` or `InteractiveHeader.FromDocument`
+  has to be recompiled**, for the new parameter. Its source does not change.
+- **A Flow button reads as `TemplateButtonKind.Flow`** rather than `Unknown`, and no longer
+  blocks an edit of its template.
+- **`IncomingMessage.From`, `MessageStatusChanged.RecipientId` and
+  `MarketingPreferenceChanged.WhatsAppId` can hold a user id** such as
+  `US.13491208655302741918`, for a customer whose phone number Meta withheld. Answering
+  `message.From` works as it did. Code that stores `From` as a phone number should read
+  `FromPhoneNumber`, and code that uses it as a customer key should read `FromUserId`.
+- **A tenant that is not configured is refused instead of sending as the default number.** With
+  `AddWhatsApp()` a mistyped `For("acmE2")` inherited the shared credentials, and the message
+  went out as another business. It throws `WhatsAppConfigurationException`, as the overload
+  taking a section already did. A custom `IWhatsAppCredentialsProvider` is unaffected.
+- **`Flows.UpdateJsonAsync` throws when Meta answers `"success": false` with no validation
+  errors.** It returned an empty list, which means the document is fine.
+- **The sample asks for an `X-Api-Key` on everything but the webhook**, and no longer logs
+  customers' numbers, locations or messages.
+- **`SendTextAsync` refuses a body over 4096 characters** with an `ArgumentException`, before
+  the call, as the other message types already did for their limits.
+- **An id from a credentials provider is checked before it goes into a request path.** A
+  `PhoneNumberId`, `WhatsAppBusinessAccountId` or `AppId` carrying a slash, a query or a dot
+  segment throws `WhatsAppConfigurationException` instead of addressing another endpoint.
+- **`UsagePercentThreshold` is documented as what it is.** Reaching it holds the whole budget
+  for a minute or more rather than slowing it down, and calls whose `MaxWait` is shorter fail.
+  The behaviour is unchanged.
+
+### Fixed
+
+- **Calls queued behind an application-wide hold are spread after it.** The number's own budget
+  went on earning permits through the hold, so everything queued was sent at once when it
+  lifted, past the number's limit. In memory and in Redis alike.
+- **A webhook item that binds but cannot be converted costs that item alone**, as documented,
+  rather than the whole delivery.
+- **An account block (`80007`) reports Meta's own estimate.** `RetryAfter` carries
+  `estimated_time_to_regain_access` instead of a one-second backoff, and `Error` carries the
+  rejection instead of `null`. A block longer than `MaxWait` is reported at once rather than
+  retried.
+- **A retry the limiter refuses still carries what the Cloud API said** in `Error` and
+  `InnerException`.
+- **One timestamp out of range no longer costs the whole webhook delivery.** The event falls
+  back to the entry's time, and an optional moment reads as `null`.
+- **An unsigned webhook body cannot multiply tenant lookups by repeating itself.** The same
+  origin is resolved once, and a tenant's secret is read once per delivery.
+- **A rate limit changed in configuration reaches a bucket already in use.** A busy phone
+  number kept its old in-memory pacing until it went idle.
+- **Recording a usage hold is no longer cut off by the request timeout**, which turned an
+  answer that had already arrived into a cancellation.
+- **A failed media download is recorded on its span** when it is refused, times out or never
+  connects, not only when the API returns an error. Its response is disposed when the body
+  cannot be opened.
+- **Media downloads work over plain `http` on loopback**, as the base address already did, so
+  a test server needs no certificate.
+- **A raw message shares the pair allowance of the typed ones** when its `Recipient` is a
+  phone number written with punctuation.
+
 ## 0.7.0
 
 The move to .NET 10, now that .NET 8 is out of support, and the fixes from a second code

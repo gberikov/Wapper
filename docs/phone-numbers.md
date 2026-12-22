@@ -91,8 +91,8 @@ field it objected to.
 
 The picture is the odd one out. It is set by uploading a file to Meta and writing back the
 handle, so it goes through the Resumable Upload API — which is addressed to the Meta app rather
-than to the phone number, wants the token under the `OAuth` scheme instead of `Bearer`, and is
-the only thing in this library that needs `WhatsApp:AppId`:
+than to the phone number, wants the token under the `OAuth` scheme instead of `Bearer`, and
+needs `WhatsApp:AppId`. Only `Templates.UploadHeaderSampleAsync` shares that requirement:
 
 ```csharp
 await using var picture = File.OpenRead("logo.png");

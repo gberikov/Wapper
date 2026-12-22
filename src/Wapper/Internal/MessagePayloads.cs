@@ -23,8 +23,16 @@ internal sealed class SendMessagePayload
     [JsonPropertyName("recipient_type")]
     public string? RecipientType { get; set; } = "individual";
 
+    /// <summary>The recipient's phone number.</summary>
     [JsonPropertyName("to")]
     public string? To { get; set; }
+
+    /// <summary>
+    /// The recipient's business-scoped user id, instead of <see cref="To"/>. Given both, Meta
+    /// uses the number.
+    /// </summary>
+    [JsonPropertyName("recipient")]
+    public string? Recipient { get; set; }
 
     [JsonPropertyName("type")]
     public string? Type { get; set; }
@@ -124,6 +132,10 @@ internal sealed class MediaPayload
 
     [JsonPropertyName("filename")]
     public string? FileName { get; set; }
+
+    /// <summary>Audio only: a voice message rather than an audio file.</summary>
+    [JsonPropertyName("voice")]
+    public bool? Voice { get; set; }
 }
 
 internal sealed class LocationPayload
@@ -492,6 +504,19 @@ internal sealed class TemplateParameterPayload
 
     [JsonPropertyName("date_time")]
     public TemplateDateTimePayload? DateTime { get; set; }
+
+    [JsonPropertyName("action")]
+    public TemplateFlowActionPayload? Action { get; set; }
+}
+
+/// <summary>What a template's Flow button opens the Flow with.</summary>
+internal sealed class TemplateFlowActionPayload
+{
+    [JsonPropertyName("flow_token")]
+    public string? FlowToken { get; set; }
+
+    [JsonPropertyName("flow_action_data")]
+    public JsonElement? FlowActionData { get; set; }
 }
 
 /// <summary>
@@ -552,11 +577,17 @@ internal sealed class SendMessageResponse
 
 internal sealed class SendMessageContact
 {
+    /// <summary>What the message was addressed to, and all there is for a parent user id.</summary>
     [JsonPropertyName("input")]
     public string? Input { get; set; }
 
+    /// <summary>Only for a message sent to a phone number.</summary>
     [JsonPropertyName("wa_id")]
     public string? WaId { get; set; }
+
+    /// <summary>Only for a message sent to a business-scoped user id.</summary>
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
 }
 
 internal sealed class SendMessageResult

@@ -26,8 +26,6 @@ namespace Wapper.RateLimiting;
 internal sealed class TokenBucket
 {
     private readonly object _gate = new();
-    private readonly double _burst;
-    private readonly double _permitsPerSecond;
     private readonly TimeProvider _time;
 
     /// <summary>
@@ -41,6 +39,8 @@ internal sealed class TokenBucket
     // thousands of waiters at once.
     private readonly List<Reservation> _pending = [];
 
+    private double _burst;
+    private double _permitsPerSecond;
     private double _tokens;
     private long _lastTimestamp;
     private long _lastUsedTimestamp;
@@ -86,6 +86,28 @@ internal sealed class TokenBucket
             {
                 return _retired;
             }
+        }
+    }
+
+    /// <summary>
+    /// Adopts an allowance changed in configuration, keeping the balance, the queue and any
+    /// hold.
+    /// </summary>
+    public void Resize(double burst, double permitsPerSecond)
+    {
+        lock (_gate)
+        {
+            if (_burst.Equals(burst) && _permitsPerSecond.Equals(permitsPerSecond))
+            {
+                return;
+            }
+
+            // What was earned so far was earned at the old rate.
+            Refill();
+
+            _burst = burst;
+            _permitsPerSecond = permitsPerSecond;
+            _tokens = Math.Min(_tokens, burst);
         }
     }
 
@@ -236,7 +258,7 @@ internal sealed class TokenBucket
     /// their position rather than fixed when they were taken.
     /// </para>
     /// <para>
-    /// Under a hold the permit only pays back a deficit, never past zero: the hold drained
+    /// Under a hold the permit only pays back a deficit, never past zero: a rejection drained
     /// the bucket, and callers giving up while it lasts must not refill it into a burst for
     /// whoever arrives when it lifts.
     /// </para>
@@ -250,11 +272,14 @@ internal sealed class TokenBucket
                 return;
             }
 
+            var before = _tokens;
             _tokens += 1d;
 
             if (_heldUntilTimestamp > _time.GetTimestamp() && _tokens > 0d)
             {
-                _tokens = 0d;
+                // What was already banked stays: a hold passed down from a broader budget
+                // drained nothing here.
+                _tokens = Math.Max(before, 0d);
             }
 
             if (_tokens > _burst)
@@ -300,6 +325,27 @@ internal sealed class TokenBucket
 
             _lastUsedTimestamp = now;
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Stops the bucket until a broader budget's hold ends, and returns when its own does.
+    /// </summary>
+    /// <remarks>
+    /// Without it the bucket goes on earning while nothing can be sent, pays off everybody
+    /// queued on it, and releases them together the moment the broader hold lifts. Unlike
+    /// <see cref="Penalise"/> it drains nothing: this budget was not the one rejected.
+    /// </remarks>
+    public long HoldUntil(long timestamp)
+    {
+        lock (_gate)
+        {
+            if (timestamp > _heldUntilTimestamp && timestamp > Refill())
+            {
+                _heldUntilTimestamp = timestamp;
+            }
+
+            return _heldUntilTimestamp;
         }
     }
 

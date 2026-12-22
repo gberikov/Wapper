@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using Wapper.Internal;
+using Wapper.Messages;
 using Wapper.RateLimiting;
 using Wapper.Templates;
 using Wapper.Tests.Fakes;
@@ -675,6 +676,115 @@ public class TemplatesApiTests
         Assert.Equal("com.example.app", app.PackageName);
         Assert.Equal("K2h6uSdG3xY", app.SignatureHash);
     }
+
+    [Theory]
+    [MemberData(nameof(FlowButtons))]
+    public async Task A_flow_button_names_its_flow_once(TemplateButton button, string expected)
+    {
+        var (templates, handler) = Create(Created);
+
+        await templates.CreateAsync(
+            Draft() with { Buttons = [button] },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var sent = Component(handler, "BUTTONS").GetProperty("buttons")[0];
+        Assert.True(
+            JsonElement.DeepEquals(JsonDocument.Parse(expected).RootElement, sent),
+            sent.GetRawText());
+    }
+
+    public static TheoryData<TemplateButton, string> FlowButtons() => new()
+    {
+        {
+            TemplateButton.FlowById("Book", "1122334455", "BOOK"),
+            """{"type":"FLOW","text":"Book","flow_id":"1122334455","flow_action":"navigate","navigate_screen":"BOOK"}"""
+        },
+        {
+            TemplateButton.FlowByName("Book", "booking", action: FlowAction.DataExchange),
+            """{"type":"FLOW","text":"Book","flow_name":"booking","flow_action":"data_exchange"}"""
+        },
+        {
+            // The JSON goes as a string holding it, not as an object.
+            TemplateButton.FlowFromJson("Book", """{"version":"5.0"}""", "BOOK"),
+            """{"type":"FLOW","text":"Book","flow_json":"{\"version\":\"5.0\"}","flow_action":"navigate","navigate_screen":"BOOK"}"""
+        },
+    };
+
+    [Fact]
+    public void A_flow_button_opens_on_a_screen_unless_the_endpoint_picks_it()
+    {
+        Assert.Equal(
+            "screen",
+            Assert.Throws<ArgumentException>(() => TemplateButton.FlowById("Book", "1")).ParamName);
+        Assert.Equal(
+            "screen",
+            Assert.Throws<ArgumentException>(() =>
+                TemplateButton.FlowById("Book", "1", "BOOK", FlowAction.DataExchange)).ParamName);
+    }
+
+    [Theory]
+    [InlineData("\"flow_id\":\"1122334455\",\"flow_action\":\"navigate\"", FlowAction.Navigate)]
+    // Meta's references disagree on both the type of the id and the case of the action.
+    [InlineData("\"flow_id\":1122334455,\"flow_action\":\"DATA_EXCHANGE\"", FlowAction.DataExchange)]
+    [InlineData("\"flow_id\":1122334455", null)]
+    public async Task A_flow_button_reads_back_and_survives_an_edit(string fields, FlowAction? action)
+    {
+        var (templates, _) = Create(FlowPage(fields));
+
+        var template = await Single(templates);
+
+        var button = Assert.Single(template.Buttons);
+        Assert.Equal(TemplateButtonKind.Flow, button.Kind);
+        Assert.Equal("Book", button.Text);
+        Assert.Equal("1122334455", button.Flow!.Id);
+        Assert.Equal(action, button.Flow.Action);
+        Assert.Null(button.Flow.Screen);
+
+        var (editor, handler) = Create(Ok);
+        await editor.UpdateAsync("1", template, TestContext.Current.CancellationToken);
+
+        var sent = Component(handler, "BUTTONS").GetProperty("buttons")[0];
+        Assert.Equal("1122334455", sent.GetProperty("flow_id").GetString());
+        Assert.Equal(action is not null, sent.TryGetProperty("flow_action", out _));
+    }
+
+    [Fact]
+    public async Task A_flow_action_this_library_does_not_know_is_kept_and_blocks_an_edit()
+    {
+        var (templates, handler) = Create(FlowPage("\"flow_id\":\"1\",\"flow_action\":\"teleport\""));
+
+        var template = await Single(templates);
+
+        var flow = Assert.Single(template.Buttons).Flow!;
+        Assert.Null(flow.Action);
+        Assert.Equal("teleport", flow.RawAction);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            templates.UpdateAsync("1", template, TestContext.Current.CancellationToken));
+
+        Assert.Contains("teleport", exception.Message, StringComparison.Ordinal);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_flow_button_that_names_no_flow_reads_back_and_blocks_an_edit()
+    {
+        var (templates, handler) = Create(FlowPage("\"flow_action\":\"navigate\""));
+
+        var template = await Single(templates);
+
+        Assert.Null(Assert.Single(template.Buttons).Flow!.Id);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            templates.UpdateAsync("1", template, TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
+    }
+
+    private static string FlowPage(string fields) =>
+        """
+        {"data":[{"name":"n","language":"en","category":"MARKETING","status":"APPROVED","id":"1",
+          "components":[{"type":"BODY","text":"b"},
+                        {"type":"BUTTONS","buttons":[{"type":"FLOW","text":"Book",FIELDS}]}]}]}
+        """.Replace("FIELDS", fields, StringComparison.Ordinal);
 
     [Fact]
     public async Task A_category_this_library_does_not_know_still_reads_back_as_Meta_wrote_it()

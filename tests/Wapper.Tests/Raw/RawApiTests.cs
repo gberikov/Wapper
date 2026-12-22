@@ -137,6 +137,30 @@ public class RawApiTests
         Assert.Contains(limiter.Requested, r => r.Scope.Budget == RateLimitBudget.RecipientPair);
     }
 
+    [Theory]
+    // One conversation, however its number is written: the typed sends key it by the digits.
+    [InlineData("+7 (900) 000-00-01", "79000000001")]
+    // Not a phone number, and not this library's to refuse on a raw call.
+    [InlineData("US.13491208655302741918", "US.13491208655302741918")]
+    public async Task A_raw_message_shares_the_pair_allowance_of_the_typed_ones(string recipient, string keyed)
+    {
+        var time = new FakeTimeProvider();
+        var limiter = new RecordingRateLimiter(new InMemoryRateLimiter(time));
+        var raw = CreateApi(StubHttpMessageHandler.Returning(HttpStatusCode.OK, "{}"), Credentials, time, limiter);
+
+        await raw.SendAsync(
+            new RawRequest
+            {
+                Method = HttpMethod.Post,
+                Path = "{phone_number_id}/messages",
+                Kind = RawCallKind.Message,
+                Recipient = recipient,
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains(limiter.Requested, r => r.Scope == RateLimitScope.RecipientPair(Credentials.PhoneNumberId, keyed));
+    }
+
     [Fact]
     public async Task A_management_call_spends_the_hourly_account_allowance()
     {

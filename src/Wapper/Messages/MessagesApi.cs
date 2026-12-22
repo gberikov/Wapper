@@ -1,13 +1,17 @@
+using System.Text.RegularExpressions;
 using Wapper.Internal;
 using Wapper.Media;
 
 namespace Wapper.Messages;
 
 /// <summary>Sending messages for one tenant.</summary>
-internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessagesApi
+internal sealed partial class MessagesApi(GraphApiClient client, string tenant) : IMessagesApi
 {
     /// <summary>Meta's ceiling on the opaque data it hands back on a status.</summary>
     private const int MaxCallbackDataLength = 512;
+
+    /// <summary>Meta's ceiling on the body of a text message.</summary>
+    private const int MaxTextLength = 4096;
 
     public Task<SentMessage> SendTextAsync(
         string to,
@@ -18,6 +22,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        MessageMapping.Limit(text, MaxTextLength, "The body of a text message", nameof(text));
 
         return SendAsync(
             to,
@@ -79,6 +84,15 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         string? replyToMessageId = null,
         string? callbackData = null,
         CancellationToken cancellationToken = default) =>
+        SendAudioAsync(to, media, voice: false, replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendAudioAsync(
+        string to,
+        MediaSource media,
+        bool voice,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
         SendAsync(
             to,
             replyToMessageId,
@@ -87,6 +101,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
             {
                 payload.Type = "audio";
                 payload.Audio = media.ToPayload();
+                payload.Audio.Voice = voice ? true : null;
             },
             cancellationToken);
 
@@ -232,7 +247,8 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         MessageMapping.Limit(
             body,
             MessageMapping.MaxInteractiveBodyLength,
-            "The body of a location request");
+            "The body of a location request",
+            nameof(body));
 
         return SendInteractiveAsync(
             to,
@@ -415,14 +431,16 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
                 nameof(callbackData));
         }
 
-        var recipient = NormalizeRecipient(to);
+        var isUserId = UserId().IsMatch(to);
+        var recipient = isUserId ? to : NormalizeRecipient(to);
 
         var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
             .ConfigureAwait(false);
 
         var payload = new SendMessagePayload
         {
-            To = recipient,
+            To = isUserId ? null : recipient,
+            Recipient = isUserId ? recipient : null,
             CallbackData = callbackData,
             Context = replyToMessageId is null
                 ? null
@@ -466,17 +484,26 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
                 "nothing to match its delivery status against.");
         }
 
+        var contact = response.Contacts?.FirstOrDefault();
+
         return new SentMessage
         {
             Id = message.Id,
             // The recipient as WhatsApp knows them, which is not always the number dialled.
-            RecipientId = response.Contacts?.FirstOrDefault()?.WaId,
+            RecipientId = contact?.WaId ?? contact?.UserId ?? contact?.Input,
             Status = message.MessageStatus,
         };
     }
 
     /// <summary>
-    /// The recipient as the Cloud API wants it: digits, country code first, nothing else.
+    /// A business-scoped user id: a country, <c>ENT</c> for a parent one, and up to 128 letters
+    /// and digits. A phone number has no letters, so the two cannot be confused.
+    /// </summary>
+    [GeneratedRegex(@"^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex UserId();
+
+    /// <summary>
+    /// A phone number as the Cloud API wants it: digits, country code first, nothing else.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -501,12 +528,14 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
             {
                 digits[length++] = character;
             }
-            else if (character is not ('+' or ' ' or '-' or '(' or ')' or '.'))
+            else if (!IsPhonePunctuation(character))
             {
                 throw new ArgumentException(
-                    $"'{to}' is not a phone number. The Cloud API takes a number in " +
-                    "international format — country code first, no leading zero — and this " +
-                    "client strips the '+', spaces, hyphens, brackets and dots from it.",
+                    $"'{to}' is neither a phone number nor a business-scoped user id. The Cloud " +
+                    "API takes a number in international format — country code first, no leading " +
+                    "zero — and this client strips the '+', spaces, hyphens, brackets and dots " +
+                    "from it. A user id is passed exactly as the webhook gave it, such as " +
+                    "'US.13491208655302741918'.",
                     nameof(to));
             }
         }
@@ -517,4 +546,20 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
                 $"'{to}' has no digits in it, so there is nobody to send to.",
                 nameof(to));
     }
+
+    /// <summary>
+    /// The recipient of a raw call as the pair allowance is keyed, so a number written with a
+    /// plus shares it with the typed sends.
+    /// </summary>
+    /// <remarks>
+    /// Anything that is not a phone number is left alone: a user id is keyed as it is, and a
+    /// raw call may address a recipient this library has no typed form for.
+    /// </remarks>
+    internal static string PairKey(string recipient) =>
+        recipient.All(static c => char.IsAsciiDigit(c) || IsPhonePunctuation(c))
+            ? new string([.. recipient.Where(char.IsAsciiDigit)])
+            : recipient;
+
+    private static bool IsPhonePunctuation(char character) =>
+        character is '+' or ' ' or '-' or '(' or ')' or '.';
 }

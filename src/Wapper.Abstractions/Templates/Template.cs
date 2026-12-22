@@ -1,3 +1,4 @@
+using Wapper.Messages;
 using Wapper.Webhooks;
 
 namespace Wapper.Templates;
@@ -116,6 +117,9 @@ public enum TemplateButtonKind
     /// only one per template.
     /// </summary>
     OneTimePassword,
+
+    /// <summary>Opens a Flow: a form the customer fills in without leaving WhatsApp.</summary>
+    Flow,
 }
 
 /// <summary>How an authentication template's button delivers the passcode.</summary>
@@ -297,6 +301,9 @@ public sealed record TemplateButton
     /// <summary>How the passcode is delivered, for a one-time-passcode button.</summary>
     public TemplateOneTimePassword? OneTimePassword { get; init; }
 
+    /// <summary>What a Flow button opens.</summary>
+    public TemplateFlow? Flow { get; init; }
+
     /// <summary>The raw type string, for a button kind this library does not know.</summary>
     public string? RawKind { get; init; }
 
@@ -422,6 +429,100 @@ public sealed record TemplateButton
     }
 
     /// <summary>
+    /// A button that opens a Flow, named by its id.
+    /// </summary>
+    /// <param name="text">The label.</param>
+    /// <param name="flowId">Identifier of a published Flow.</param>
+    /// <param name="screen">
+    /// Which screen to open on. Required for <see cref="FlowAction.Navigate"/>, and refused for
+    /// <see cref="FlowAction.DataExchange"/>.
+    /// </param>
+    /// <param name="action">Whether the first screen comes from the Flow itself or from its endpoint.</param>
+    /// <remarks>
+    /// Sending the template takes a <c>TemplateComponent.FlowButton</c> every time, even for a
+    /// Flow that is handed nothing: Meta refuses the message without one.
+    /// </remarks>
+    public static TemplateButton FlowById(
+        string text,
+        string flowId,
+        string? screen = null,
+        FlowAction action = FlowAction.Navigate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flowId);
+        return OpenFlow(text, new TemplateFlow { Id = flowId, Action = action, Screen = screen });
+    }
+
+    /// <summary>
+    /// A button that opens a Flow, named by its name.
+    /// </summary>
+    /// <param name="text">The label.</param>
+    /// <param name="flowName">
+    /// Name of a published Flow. Meta stores the id it stands for, so the template reads back
+    /// with the id and renaming the Flow later changes nothing.
+    /// </param>
+    /// <param name="screen"><inheritdoc cref="FlowById" path="/param[@name='screen']" /></param>
+    /// <param name="action"><inheritdoc cref="FlowById" path="/param[@name='action']" /></param>
+    /// <remarks><inheritdoc cref="FlowById" path="/remarks" /></remarks>
+    public static TemplateButton FlowByName(
+        string text,
+        string flowName,
+        string? screen = null,
+        FlowAction action = FlowAction.Navigate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flowName);
+        return OpenFlow(text, new TemplateFlow { Name = flowName, Action = action, Screen = screen });
+    }
+
+    /// <summary>
+    /// A button that opens a Flow created together with the template.
+    /// </summary>
+    /// <param name="text">The label.</param>
+    /// <param name="flowJson">
+    /// The Flow JSON. Not checked here. Creating the Flow first, with
+    /// <c>Flows.CreateAsync</c>, is what returns Meta's list of what is wrong with it.
+    /// </param>
+    /// <param name="screen"><inheritdoc cref="FlowById" path="/param[@name='screen']" /></param>
+    /// <param name="action"><inheritdoc cref="FlowById" path="/param[@name='action']" /></param>
+    /// <remarks><inheritdoc cref="FlowById" path="/remarks" /></remarks>
+    public static TemplateButton FlowFromJson(
+        string text,
+        string flowJson,
+        string? screen = null,
+        FlowAction action = FlowAction.Navigate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flowJson);
+        return OpenFlow(text, new TemplateFlow { Json = flowJson, Action = action, Screen = screen });
+    }
+
+    /// <remarks>
+    /// Checked here and not when the template is written, so that one Meta returned without a
+    /// screen can still be edited.
+    /// </remarks>
+    private static TemplateButton OpenFlow(string text, TemplateFlow flow)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
+        if (flow.Action == FlowAction.Navigate && string.IsNullOrWhiteSpace(flow.Screen))
+        {
+            throw new ArgumentException(
+                "A Flow that navigates opens on a screen, so the screen has to be named. Use " +
+                $"{nameof(FlowAction)}.{nameof(FlowAction.DataExchange)} to let the Flow's " +
+                "endpoint decide instead.",
+                "screen");
+        }
+
+        if (flow.Action == FlowAction.DataExchange && flow.Screen is not null)
+        {
+            throw new ArgumentException(
+                "A Flow that asks its endpoint for the first screen takes no screen. Leave it " +
+                $"unset, or use {nameof(FlowAction)}.{nameof(FlowAction.Navigate)}.",
+                "screen");
+        }
+
+        return new TemplateButton(TemplateButtonKind.Flow) { Text = text, Flow = flow };
+    }
+
+    /// <summary>
     /// A button of a kind this library has no typed form for.
     /// </summary>
     /// <remarks>
@@ -430,6 +531,39 @@ public sealed record TemplateButton
     /// </remarks>
     public static TemplateButton FromUnknown(string? rawKind, string? text) =>
         new(TemplateButtonKind.Unknown) { RawKind = rawKind, Text = text };
+}
+
+/// <summary>The Flow behind a template's button.</summary>
+/// <remarks>
+/// Built by <see cref="TemplateButton.FlowById"/>, <see cref="TemplateButton.FlowByName"/> or
+/// <see cref="TemplateButton.FlowFromJson"/>, which between them name the Flow exactly once.
+/// </remarks>
+public sealed record TemplateFlow
+{
+    internal TemplateFlow()
+    {
+    }
+
+    /// <summary>Identifier of the Flow. What Meta stores, however the Flow was named.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>Name of the Flow, on a template being created by it.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The Flow JSON, on a template being created with it.</summary>
+    public string? Json { get; init; }
+
+    /// <summary>
+    /// Whether the first screen comes from the Flow itself or from its endpoint. Unset when
+    /// Meta said nothing, or something this library does not know.
+    /// </summary>
+    public FlowAction? Action { get; init; }
+
+    /// <summary>The raw action string, as Meta sent it.</summary>
+    public string? RawAction { get; init; }
+
+    /// <summary>Which screen the Flow opens on.</summary>
+    public string? Screen { get; init; }
 }
 
 /// <summary>

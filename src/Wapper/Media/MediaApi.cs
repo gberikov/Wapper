@@ -115,7 +115,18 @@ internal sealed class MediaApi(GraphApiClient client, string tenant) : IMediaApi
                 cancellationToken)
             .ConfigureAwait(false);
 
-        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        Stream stream;
+
+        try
+        {
+            stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Nobody else holds the response yet, and it holds a connection.
+            response.Dispose();
+            throw;
+        }
 
         return new MediaContent(
             new ResponseOwningStream(stream, response),

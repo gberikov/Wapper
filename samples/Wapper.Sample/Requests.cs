@@ -1,6 +1,9 @@
 namespace Wapper.Sample;
 
-/// <summary>Recipients are in international format without a leading plus: 15550001111.</summary>
+/// <summary>
+/// Recipients are phone numbers in international format, 15550001111, or business-scoped user
+/// ids, US.13491208655302741918.
+/// </summary>
 internal sealed record SendText(string To, string Text);
 
 internal sealed record SendOrderConfirmation(string To, string FirstName, string OrderNumber);

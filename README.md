@@ -145,7 +145,7 @@ retry loop actively lengthens the outage — Meta counts the rejected calls too.
 |---|---|---|---|
 | Cloud API throughput | 80 or 1000 msg/s | business phone number | `130429` |
 | Pair rate limit | 1 per 6 s, burst of 45 | sender and recipient | `131056` |
-| WABA management calls | 200/h, 5000/h once a number is registered | app and WABA | `80007` |
+| WABA management calls | 200/h, 5000/h once a number is registered | app and WABA | `80007`, `80008` |
 | App platform limit | undisclosed (`200 × daily active users`) | app | `4` |
 
 Wapper paces the first three proactively and backs off the fourth reactively,
@@ -174,7 +174,7 @@ The access token is a bearer token: it is worth exactly as much to whoever gets 
   slash, a dot segment or a query character is refused before the call.
 - **`WhatsAppCredentials.ToString()` leaves the token out**, so logging one — or anything
   holding one — does not put a working token in the log.
-- **Rate limit exceptions, log lines and spans redact the recipient's number**, keeping your
+- **Rate limit exceptions, log lines and spans redact the recipient's number or user id**, keeping your
   own. `Scope.Key` still has it in full for code that deliberately wants it, and the Redis
   limiter keys a conversation by a digest of it rather than the number itself.
 - **A request path stays under the Graph API version.** That holds for `Raw` too: a path that
