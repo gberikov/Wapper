@@ -3,10 +3,12 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.8.0
 
 Customers who hide their phone number behind a username, templates that open a Flow, and fixes
-from two external code reviews.
+from two external code reviews. **Breaking** for an implementer of `IMessagesApi`, which has one
+more method, and for a caller that relied on a tenant nobody configured; read "Changed" before
+updating.
 
 ### Added
 
