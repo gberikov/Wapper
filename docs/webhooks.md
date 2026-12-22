@@ -446,7 +446,7 @@ way.
 | `account_alerts` | Optional | Messaging limit increases denied or deferred, Official Business Account decisions, a lost profile picture. → `AccountAlert` |
 | `business_capability_update` | Optional | The messaging limit and phone number limits as numbers. → `BusinessCapabilityChanged` |
 | `account_review_update`, `calls`, `automatic_events` | Optional | No typed event yet; all arrive as `UnknownEvent`. |
-| `partner_solutions`, `history`, `smb_app_state_sync`, `smb_message_echoes`, `automatic_events`, `payment_configuration_update` | Solution Partners only | Only meaningful to an approved partner onboarding customers, or with a regional payments product. |
+| `partner_solutions`, `history`, `smb_app_state_sync`, `smb_message_echoes`, `payment_configuration_update` | Solution Partners only | Only meaningful to an approved partner onboarding customers, or with a regional payments product. |
 
 The token also has to carry the right permissions, or a field can be subscribed and still stay
 silent: `whatsapp_business_messaging` for `messages`, and `whatsapp_business_management` for

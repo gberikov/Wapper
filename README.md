@@ -145,7 +145,7 @@ retry loop actively lengthens the outage — Meta counts the rejected calls too.
 |---|---|---|---|
 | Cloud API throughput | 80 or 1000 msg/s | business phone number | `130429` |
 | Pair rate limit | 1 per 6 s, burst of 45 | sender and recipient | `131056` |
-| WABA management calls | 200/h, 5000/h once a number is registered | app and WABA | `80007` |
+| WABA management calls | 200/h, 5000/h once a number is registered | app and WABA | `80007`, `80008` |
 | App platform limit | undisclosed (`200 × daily active users`) | app | `4` |
 
 Wapper paces the first three proactively and backs off the fourth reactively,

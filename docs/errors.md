@@ -1,6 +1,8 @@
 # Errors
 
-Everything the library raises derives from `WhatsAppException`:
+Everything that goes wrong with a call derives from `WhatsAppException`. Two things do not: an
+argument refused before the call is an `ArgumentException`, and your own cancellation is an
+`OperationCanceledException`, as everywhere in .NET:
 
 | Exception | When | Retry? |
 |---|---|---|

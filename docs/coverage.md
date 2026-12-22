@@ -34,12 +34,12 @@ and reports errors the same way and reads the response as a type of your own.
 | `POST /{template}` `degrees_of_freedom_spec` | `Templates.SetCreativeFeaturesAsync`; `Template.CreativeFeatures` on read, create and update | all three shapes Meta reads and writes; unknown keys kept | `Unknown` values are never written back | `CreativeFeaturesTests` |
 | `GET/POST /{waba}` | `Account.GetMarketingMessagesSettingsAsync`, `SetMarketingDisabledOnCloudApiAsync`, `SetCreativeFeaturesAsync` | `marketing_messages_onboarding_status` (eight values), `disable_marketing_messages_on_cloud_api`, `degrees_of_freedom_spec` | the other account fields are not read | `AccountApiTests` |
 | `GET /{waba}/phone_numbers`, `GET /{phone}` | `PhoneNumbers.ListAsync`, `GetAsync` | quality, throughput, messaging limit, name status, platform, account mode | | `PhoneNumbersApiTests` |
-| `POST /{phone}/request_code`, `verify_code`, `register`, `deregister`, `settings` | `PhoneNumbers.RequestVerificationCodeAsync`, `VerifyAsync`, `RegisterAsync`, `DeregisterAsync`, `SetTwoStepPinAsync` | data localization region | registration and code requests are never retried | `RegistrationTests` |
+| `POST /{phone}/request_code`, `verify_code`, `register`, `deregister`; `POST /{phone}` for the PIN | `PhoneNumbers.RequestVerificationCodeAsync`, `VerifyAsync`, `RegisterAsync`, `DeregisterAsync`, `SetTwoStepPinAsync` | data localization region | registration and code requests are never retried | `RegistrationTests` |
 | `GET/POST /{phone}/whatsapp_business_encryption` | `PhoneNumbers.GetEncryptionKeyAsync`, `SetEncryptionKeyAsync` | | | `PhoneNumbersApiTests` |
 | `GET/POST /{phone}/whatsapp_business_profile` | `BusinessProfile.GetAsync`, `UpdateAsync`, `SetPictureAsync` | | picture goes through the resumable upload | `BusinessProfileApiTests` |
 | `GET/POST/DELETE /{waba}/subscribed_apps` | `Account.SubscribeAsync`, `GetSubscribedAppsAsync`, `UnsubscribeAsync` | | | `AccountApiTests` |
 | `GET/POST/DELETE /{waba}/flows`, `/{flow}`, `/{flow}/assets`, `/{flow}/publish`, `/{flow}/deprecate` | `Flows.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateJsonAsync`, `PublishAsync`, `DeprecateAsync`, `DeleteAsync`, `GetPreviewAsync`, `ListAssetsAsync` | health and preview on read; JSON from a string or a stream | | `FlowsApiTests` |
-| `GET /{waba}/analytics`, `conversation_analytics`, `pricing_analytics`, `template_analytics` | `Analytics.GetMessagingAsync`, `GetConversationsAsync`, `GetPricingAsync`, `GetTemplatesAsync` | granularity, phone number and country filters | | `AnalyticsApiTests` |
+| `GET /{waba}?fields=analytics…`, `conversation_analytics…`, `pricing_analytics…`; `GET /{waba}/template_analytics` | `Analytics.GetMessagingAsync`, `GetConversationsAsync`, `GetPricingAsync`, `GetTemplatesAsync` | granularity, phone number and country filters | | `AnalyticsApiTests` |
 
 ## Webhook fields
 
