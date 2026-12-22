@@ -145,6 +145,29 @@ public class MessagesApiTests
         Assert.Equal("the invoice", document.GetProperty("caption").GetString());
     }
 
+    [Fact]
+    public async Task Audio_is_a_voice_message_only_when_asked_for()
+    {
+        var (plain, plainHandler) = Create();
+        await plain.SendAudioAsync(
+            "79000000001",
+            MediaSource.FromId("media-1"),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(Body(plainHandler).GetProperty("audio").TryGetProperty("voice", out _));
+
+        var (voice, voiceHandler) = Create();
+        await voice.SendAudioAsync(
+            "79000000001",
+            MediaSource.FromId("media-1"),
+            voice: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var audio = Body(voiceHandler).GetProperty("audio");
+        Assert.Equal("media-1", audio.GetProperty("id").GetString());
+        Assert.True(audio.GetProperty("voice").GetBoolean());
+    }
+
     [Theory]
     [InlineData("invoice-2026-12.pdf")]
     [InlineData(null)]

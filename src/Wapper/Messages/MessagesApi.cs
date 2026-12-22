@@ -83,6 +83,7 @@ internal sealed partial class MessagesApi(GraphApiClient client, string tenant) 
         MediaSource media,
         string? replyToMessageId = null,
         string? callbackData = null,
+        bool voice = false,
         CancellationToken cancellationToken = default) =>
         SendAsync(
             to,
@@ -92,6 +93,7 @@ internal sealed partial class MessagesApi(GraphApiClient client, string tenant) 
             {
                 payload.Type = "audio";
                 payload.Audio = media.ToPayload();
+                payload.Audio.Voice = voice ? true : null;
             },
             cancellationToken);
 

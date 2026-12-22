@@ -132,6 +132,10 @@ internal sealed class MediaPayload
 
     [JsonPropertyName("filename")]
     public string? FileName { get; set; }
+
+    /// <summary>Audio only: a voice message rather than an audio file.</summary>
+    [JsonPropertyName("voice")]
+    public bool? Voice { get; set; }
 }
 
 internal sealed class LocationPayload
