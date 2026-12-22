@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Wapper.Internal;
 using Wapper.Messages;
 using Wapper.Webhooks;
@@ -70,17 +71,19 @@ internal static class TemplateMapping
             components.Add(new TemplateComponentDefinitionPayload
             {
                 Type = "LIMITED_TIME_OFFER",
-                LimitedTimeOffer = new TemplateLimitedTimeOfferPayload
-                {
-                    Text = offer.Text,
-                    HasExpiration = offer.HasExpiration,
-                },
+                LimitedTimeOffer = JsonSerializer.SerializeToElement(
+                    new TemplateLimitedTimeOfferPayload
+                    {
+                        Text = offer.Text,
+                        HasExpiration = offer.HasExpiration,
+                    },
+                    TemplatePartsJsonContext.Default.TemplateLimitedTimeOfferPayload),
             });
         }
 
         components.Add(ToPayload(template.Body, template.ParameterFormat));
 
-        if (!string.IsNullOrEmpty(template.Footer) || template.CodeExpirationMinutes is not null)
+        if (HasFooter(template))
         {
             components.Add(new TemplateComponentDefinitionPayload
             {
@@ -104,7 +107,7 @@ internal static class TemplateMapping
                 Type = "CAROUSEL",
                 Cards = JsonSerializer.SerializeToElement(
                     [.. template.Cards.Select(card => ToPayload(card, template.ParameterFormat))],
-                    WhatsAppJsonContext.Default.ListTemplateCardDefinitionPayload),
+                    TemplatePartsJsonContext.Default.ListTemplateCardDefinitionPayload),
             });
         }
 
@@ -134,6 +137,10 @@ internal static class TemplateMapping
         }
     }
 
+    /// <summary>Whether a footer goes out: a text of its own, or the expiry Meta writes there.</summary>
+    private static bool HasFooter(Template template) =>
+        !string.IsNullOrEmpty(template.Footer) || template.CodeExpirationMinutes is not null;
+
     private static void CheckOffer(Template template)
     {
         if (template.LimitedTimeOffer is null)
@@ -141,7 +148,7 @@ internal static class TemplateMapping
             return;
         }
 
-        if (!string.IsNullOrEmpty(template.Footer))
+        if (HasFooter(template))
         {
             throw new ArgumentException("A limited-time offer takes no footer.", nameof(template));
         }
@@ -172,7 +179,7 @@ internal static class TemplateMapping
         }
 
         if (template is not { Header: null, LimitedTimeOffer: null, Buttons.Count: 0 }
-            || !string.IsNullOrEmpty(template.Footer))
+            || HasFooter(template))
         {
             throw new ArgumentException(
                 "Beside its cards a carousel template has only a body. The header and the " +
@@ -271,15 +278,11 @@ internal static class TemplateMapping
                     body = ToBody(component);
                     break;
 
-                case "LIMITED_TIME_OFFER" when component.LimitedTimeOffer is { } declared:
-                    offer = new TemplateLimitedTimeOffer
-                    {
-                        Text = declared.Text ?? string.Empty,
-                        HasExpiration = declared.HasExpiration,
-                    };
+                case "LIMITED_TIME_OFFER" when ToOffer(component) is { } known:
+                    offer = known;
                     break;
 
-                case "CAROUSEL" when ToCards(component.Cards) is { } known:
+                case "CAROUSEL" when ToCards(component) is { } known:
                     cards = known;
                     break;
 
@@ -348,6 +351,43 @@ internal static class TemplateMapping
     };
 
     /// <summary>
+    /// The offer, or null when it holds anything this library cannot write back.
+    /// </summary>
+    private static TemplateLimitedTimeOffer? ToOffer(TemplateComponentDefinitionPayload component)
+    {
+        var payload = ReadStrictly(
+            component,
+            component.LimitedTimeOffer,
+            TemplatePartsJsonContext.Default.TemplateLimitedTimeOfferPayload);
+
+        return payload?.Text is { } text
+            ? new TemplateLimitedTimeOffer { Text = text, HasExpiration = payload.HasExpiration }
+            : null;
+    }
+
+    /// <summary>A part of a component, or null when either has a field this library does not know.</summary>
+    private static T? ReadStrictly<T>(
+        TemplateComponentDefinitionPayload component,
+        JsonElement? json,
+        JsonTypeInfo<T> type)
+        where T : class
+    {
+        if (component.Extra is { Count: > 0 })
+        {
+            return null;
+        }
+
+        try
+        {
+            return json?.Deserialize(type);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The cards of a carousel, or null when any part of any card is not something this
     /// library can write back.
     /// </summary>
@@ -355,18 +395,13 @@ internal static class TemplateMapping
     /// All or nothing. The carousel then stays whole among the unknown components, which is
     /// what stops an edit from erasing the part that was not understood.
     /// </remarks>
-    private static List<TemplateCard>? ToCards(JsonElement? json)
+    private static List<TemplateCard>? ToCards(TemplateComponentDefinitionPayload carousel)
     {
-        List<TemplateCardDefinitionPayload>? payloads;
-
-        try
-        {
-            payloads = json?.Deserialize(WhatsAppJsonContext.Default.ListTemplateCardDefinitionPayload);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        // The serializer lets a null into a list whatever the type says, hence the nullable items.
+        IReadOnlyList<TemplateCardDefinitionPayload?>? payloads = ReadStrictly(
+            carousel,
+            carousel.Cards,
+            TemplatePartsJsonContext.Default.ListTemplateCardDefinitionPayload);
 
         if (payloads is not { Count: > 0 })
         {
@@ -379,22 +414,29 @@ internal static class TemplateMapping
         {
             TemplateHeader? header = null;
             TemplateBody? body = null;
-            List<TemplateButton> buttons = [];
+            List<TemplateButton>? buttons = null;
 
-            foreach (var component in payload.Components ?? [])
+            foreach (TemplateComponentDefinitionPayload? component in payload?.Components ?? [])
             {
+                if (component is null or { Extra.Count: > 0 })
+                {
+                    return null;
+                }
+
                 switch (component.Type?.ToUpperInvariant())
                 {
-                    case "HEADER":
+                    case "HEADER" when header is null:
                         header = ToHeader(component);
                         break;
 
-                    case "BODY":
+                    case "BODY" when body is null:
                         body = ToBody(component);
                         break;
 
-                    case "BUTTONS":
-                        buttons = [.. (component.Buttons ?? []).Select(ToButton)];
+                    case "BUTTONS" when buttons is null
+                        && component.Buttons is { } declared
+                        && !declared.Contains(null!):
+                        buttons = [.. declared.Select(ToButton)];
                         break;
 
                     default:
@@ -402,12 +444,12 @@ internal static class TemplateMapping
                 }
             }
 
-            if (header is null || buttons.Any(button => button.Kind == TemplateButtonKind.Unknown))
+            if (header is null || buttons?.Any(button => button.Kind == TemplateButtonKind.Unknown) == true)
             {
                 return null;
             }
 
-            cards.Add(new TemplateCard { Header = header, Body = body, Buttons = buttons });
+            cards.Add(new TemplateCard { Header = header, Body = body, Buttons = buttons ?? [] });
         }
 
         return cards;

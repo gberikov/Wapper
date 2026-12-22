@@ -114,14 +114,16 @@ internal sealed class TemplateComponentDefinitionPayload
     [JsonPropertyName("buttons")]
     public List<TemplateButtonDefinitionPayload>? Buttons { get; set; }
 
+    /// <summary>The offer, as <see cref="TemplateLimitedTimeOfferPayload"/>.</summary>
+    /// <remarks>
+    /// Left as JSON, like the cards, so that one with something this library does not know can
+    /// be handed back exactly as Meta sent it, and cannot fail the listing it came in.
+    /// </remarks>
     [JsonPropertyName("limited_time_offer")]
-    public TemplateLimitedTimeOfferPayload? LimitedTimeOffer { get; set; }
+    public JsonElement? LimitedTimeOffer { get; set; }
 
     /// <summary>The cards of a carousel, as <see cref="TemplateCardDefinitionPayload"/>.</summary>
-    /// <remarks>
-    /// Left as JSON so that a card with something this library does not know can be handed back
-    /// exactly as Meta sent it.
-    /// </remarks>
+    /// <inheritdoc cref="LimitedTimeOffer" path="/remarks" />
     [JsonPropertyName("cards")]
     public JsonElement? Cards { get; set; }
 }

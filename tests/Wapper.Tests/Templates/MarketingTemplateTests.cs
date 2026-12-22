@@ -98,6 +98,12 @@ public class MarketingTemplateTests
     [InlineData("""{"type":"BUTTONS","buttons":[{"type":"HOLOGRAM","text":"Wave","beam":7}]}""")]
     [InlineData("""{"type":"HOLOGRAM","beam":7}""")]
     [InlineData("""{"type":"HEADER","format":"GIF","beam":7}""")]
+    [InlineData("""{"type":"BODY","text":"b","beam":7}""")]
+    [InlineData("""{"type":"BODY","text":"b","example":{"beam":7}}""")]
+    [InlineData("""{"type":"BUTTONS","buttons":[{"type":"SPM","text":"View","beam":7}]}""")]
+    [InlineData("""{"type":"HEADER","format":"PRODUCT"},{"type":"HEADER","format":"PRODUCT","beam":7}""")]
+    [InlineData("""{"type":"BUTTONS","buttons":[null]},{"beam":7}""")]
+    [InlineData("""null,{"beam":7}""")]
     public async Task A_card_with_something_new_keeps_the_whole_carousel(string part)
     {
         var template = await Read(
@@ -114,6 +120,28 @@ public class MarketingTemplateTests
 
         // What its cards take is not known, so nothing can be said against the values.
         Assert.Empty(template.Validate(Values(TemplateComponent.Carousel(new TemplateCardValues()))));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"CAROUSEL","cards":[null]}""")]
+    [InlineData("""{"type":"CAROUSEL","cards":[{"components":[{"type":"HEADER","format":"PRODUCT"}],"beam":7}]}""")]
+    [InlineData("""{"type":"CAROUSEL","beam":7,"cards":[{"components":[{"type":"HEADER","format":"PRODUCT"}]}]}""")]
+    [InlineData("""{"type":"CAROUSEL","cards":"none"}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER","limited_time_offer":{"text":"t","beam":7}}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER","beam":7,"limited_time_offer":{"text":"t"}}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER","limited_time_offer":{"has_expiration":true}}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER","limited_time_offer":{"text":"t","has_expiration":"yes"}}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER","limited_time_offer":"t"}""")]
+    [InlineData("""{"type":"LIMITED_TIME_OFFER"}""")]
+    public async Task A_part_that_cannot_be_read_in_full_is_kept_as_it_came(string component)
+    {
+        var template = await Read($$"""[{"type":"BODY","text":"b"},{{component}}]""");
+
+        Assert.Empty(template.Cards);
+        Assert.Null(template.LimitedTimeOffer);
+        Assert.Single(template.UnknownComponents);
+        AssertJson(component, JsonDocument.Parse(Assert.Single(template.UnknownComponentsJson)).RootElement);
+        await AssertUpdateRefused(template);
     }
 
     [Fact]
@@ -159,7 +187,9 @@ public class MarketingTemplateTests
         { "Card 1 differs", () => Carousel(Card(), Card() with { Header = TemplateHeader.FromVideo("h") }) },
         { "Card 1 differs", () => Carousel(Card(), Card() with { Body = new TemplateBody { Text = "b" } }) },
         { "Card 2 differs", () => Carousel(Card(), Card(), Card() with { Buttons = [] }) },
+        { "only a body", () => Carousel(Card(), Card()) with { CodeExpirationMinutes = 5 } },
         { "no footer", () => Example(Offer).Template with { Footer = "f" } },
+        { "no footer", () => Example(Offer).Template with { CodeExpirationMinutes = 5 } },
         { "Text", () => Example(Offer).Template with { Header = TemplateHeader.FromText("t") } },
         { "filed as Utility", () => Carousel(Card(), Card()) with { Category = TemplateCategory.Utility } },
         { "filed as Utility", () => Example(Offer).Template with { Category = TemplateCategory.Utility } },
@@ -312,6 +342,35 @@ public class MarketingTemplateTests
         Assert.Equal(
             TemplateProblem.Missing,
             Assert.Single((plain with { Buttons = [TemplateButton.ProductList()] }).Validate(Values())).Problem);
+    }
+
+    public static TheoryData<TemplateProblem, ProductSection[]> BadLists => new()
+    {
+        { TemplateProblem.Missing, [] },
+        { TemplateProblem.Missing, [.. Sections(1), new ProductSection { Title = "B", ProductIds = [] }] },
+        { TemplateProblem.Missing, [.. Sections(2).Select(s => s with { Title = " " })] },
+        { TemplateProblem.Missing, [new ProductSection { ProductIds = [" "] }] },
+        { TemplateProblem.Unexpected, Sections(11) },
+        { TemplateProblem.Unexpected, [new ProductSection { ProductIds = [.. Enumerable.Repeat("sku", 31)] }] },
+        { TemplateProblem.Unexpected, [new ProductSection { Title = new string('x', 25), ProductIds = ["sku"] }] },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadLists), DisableDiscoveryEnumeration = true)]
+    public async Task A_product_list_that_would_not_be_sent_is_reported_beforehand(
+        TemplateProblem problem,
+        ProductSection[] sections)
+    {
+        var template = Marketing() with { Buttons = [TemplateButton.ProductList()] };
+        var values = Values(TemplateComponent.ProductListButton(0, "sku", sections));
+
+        Assert.Equal(problem, Assert.Single(template.Validate(values)).Problem);
+
+        // And the two agree: what is reported is what a send refuses.
+        var (_, messages, handler) = Create(Sent);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            messages.SendTemplateAsync("16505551234", values, cancellationToken: Token));
+        Assert.Empty(handler.Requests);
     }
 
     [Fact]

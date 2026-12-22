@@ -34,7 +34,6 @@ internal static class MessageMapping
     private const int MaxHeaderLength = 60;
     private const int MaxFooterLength = 60;
 
-    private const int MaxProducts = 30;
     private const int MinCards = 2;
     private const int MaxCards = 10;
     private const int MaxCardBodyLength = 160;
@@ -382,37 +381,13 @@ internal static class MessageMapping
     }
 
     /// <summary>The products of a list, whether in a message or behind a template's button.</summary>
-    private static List<InteractiveSectionPayload> ProductSections(IReadOnlyList<ProductSection> sections)
+    private static List<InteractiveSectionPayload> ProductSections(
+        IReadOnlyList<ProductSection> sections,
+        bool template = false)
     {
-        var products = sections.Sum(s => s.ProductIds.Count);
-        if (products is 0 or > MaxProducts)
+        if (ProductListRules.Check(sections, template) is var (_, problem))
         {
-            throw new ArgumentException(
-                $"A product list carries one to {MaxProducts} products across all its sections, " +
-                $"and this one has {products}.",
-                MessageParameter);
-        }
-
-        for (var s = 0; s < sections.Count; s++)
-        {
-            var section = sections[s];
-
-            if (section.ProductIds.Count == 0)
-            {
-                throw new ArgumentException($"Section {s + 1} has no products.", MessageParameter);
-            }
-
-            if (sections.Count > 1)
-            {
-                Required(section.Title, $"With more than one section, the title of section {s + 1}");
-            }
-
-            Limit(section.Title, MaxSectionTitleLength, $"The title of section {s + 1}");
-
-            for (var p = 0; p < section.ProductIds.Count; p++)
-            {
-                Required(section.ProductIds[p], $"The id of product {p + 1} of section {s + 1}");
-            }
+            throw new ArgumentException(problem, MessageParameter);
         }
 
         return [.. sections.Select(s => new InteractiveSectionPayload
@@ -711,20 +686,6 @@ internal static class MessageMapping
         })];
     }
 
-    private static List<InteractiveSectionPayload> TemplateSections(IReadOnlyList<ProductSection> sections)
-    {
-        // Documented for the template only; the product list message gives no such number.
-        if (sections.Count > MaxSections)
-        {
-            throw new ArgumentException(
-                $"A product list template carries at most {MaxSections} sections, and this one " +
-                $"has {sections.Count}.",
-                MessageParameter);
-        }
-
-        return ProductSections(sections);
-    }
-
     private static TemplateParameterPayload ToPayload(TemplateParameter parameter) => new()
     {
         Type = parameter.Type,
@@ -764,7 +725,7 @@ internal static class MessageMapping
                 FlowToken = parameter.FlowToken,
                 FlowActionData = ParseData(parameter.FlowDataJson, nameof(TemplateParameter.FlowDataJson)),
                 ThumbnailProductRetailerId = parameter.ThumbnailProductId,
-                Sections = parameter.Sections is { } sections ? TemplateSections(sections) : null,
+                Sections = parameter.Sections is { } sections ? ProductSections(sections, template: true) : null,
             }
             : null,
         Product = parameter.ProductId is null

@@ -640,6 +640,16 @@ public static class TemplateValidation
                                   $"{nameof(TemplateComponent)}.{factory}.",
                 });
             }
+            else if (component.Parameters[0].Sections is { } sections
+                     && ProductListRules.Check(sections, template: true) is var (problem, description))
+            {
+                issues.Add(new TemplateIssue
+                {
+                    Component = TemplateComponentType.Button,
+                    Problem = problem,
+                    Description = description,
+                });
+            }
 
             return;
         }

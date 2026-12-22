@@ -183,9 +183,10 @@ not checked.
 ## 5. Reading
 
 - `CAROUSEL` and `LIMITED_TIME_OFFER` become typed and leave `UnknownComponents`.
-- A carousel with anything in a card the library does not know stays **whole** in
+- A carousel with anything in a card the library does not know, down to a single field, stays **whole** in
   `UnknownComponents` and `UnknownComponentsJson`, and `Cards` is empty. So an edit is refused, as
   it is today, and cannot erase the part that was not understood.
+- The same goes for an offer that is not exactly a text and an optional `has_expiration`.
 - **Fix:** a header of an unknown format, such as `GIF`, is dropped without a trace today, and
   `UpdateAsync` would then write the template back without it. It goes to `UnknownComponents` too.
 - **Fix:** `example.body_text` is read as a list of lists only. Meta's pages also show a bare
