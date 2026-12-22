@@ -67,22 +67,6 @@ public enum FlowCategory
     Other,
 }
 
-/// <summary>Whether a thing involved in sending a Flow is in a state to do so.</summary>
-public enum MessagingAvailability
-{
-    /// <summary>A state this library does not know about yet.</summary>
-    Unknown,
-
-    /// <summary>Everything it needs is in place.</summary>
-    Available,
-
-    /// <summary>Usable, with caveats that are spelled out alongside.</summary>
-    Limited,
-
-    /// <summary>Something is missing, and the errors alongside say what.</summary>
-    Blocked,
-}
-
 /// <summary>Something wrong with a Flow's JSON, and where in the file it is.</summary>
 /// <remarks>
 /// These arrive on a <c>200</c> alongside <c>"success": true</c>. A Flow whose JSON has
@@ -132,59 +116,6 @@ public sealed record FlowPreview
 
     /// <summary>When the link stops working. Thirty days from when it was made.</summary>
     public DateTimeOffset? ExpiresAt { get; init; }
-}
-
-/// <summary>One thing that has to be healthy for a Flow to be sent.</summary>
-public sealed record FlowHealthEntity
-{
-    /// <summary><c>FLOW</c>, <c>WABA</c>, <c>BUSINESS</c> or <c>APP</c>.</summary>
-    public string? EntityType { get; init; }
-
-    /// <summary>Identifier of that thing.</summary>
-    public string? Id { get; init; }
-
-    /// <summary>Whether it is in a state to send.</summary>
-    public MessagingAvailability CanSendMessage { get; init; }
-
-    /// <summary>The raw verdict, in case Meta sent one this library does not know.</summary>
-    public string? RawCanSendMessage { get; init; }
-
-    /// <summary>What is wrong, when it is blocked.</summary>
-    public IReadOnlyList<FlowHealthError> Errors { get; init; } = [];
-
-    /// <summary>What the caveats are, when it is only limited.</summary>
-    public IReadOnlyList<string> AdditionalInfo { get; init; } = [];
-}
-
-/// <summary>Something standing between a Flow and being sent.</summary>
-public sealed record FlowHealthError
-{
-    /// <summary>Meta's error code.</summary>
-    public int Code { get; init; }
-
-    /// <summary>What is wrong.</summary>
-    public string? Description { get; init; }
-
-    /// <summary>Where to read about fixing it.</summary>
-    public string? PossibleSolution { get; init; }
-}
-
-/// <summary>Whether a Flow can be sent, and what is stopping it if not.</summary>
-/// <remarks>
-/// Sending a Flow involves the Flow, the WhatsApp Business Account, the business portfolio and
-/// the Meta app, and any of the four can be the reason a send is refused. This is the answer
-/// to "why will it not publish" that <see cref="Flow.ValidationErrors"/> does not give.
-/// </remarks>
-public sealed record FlowHealth
-{
-    /// <summary>The verdict over all of them.</summary>
-    public MessagingAvailability CanSendMessage { get; init; }
-
-    /// <summary>The raw verdict, in case Meta sent one this library does not know.</summary>
-    public string? RawCanSendMessage { get; init; }
-
-    /// <summary>Each thing involved, and its own verdict.</summary>
-    public IReadOnlyList<FlowHealthEntity> Entities { get; init; } = [];
 }
 
 /// <summary>A file attached to a Flow.</summary>
@@ -245,7 +176,12 @@ public sealed record Flow
     public FlowPreview? Preview { get; init; }
 
     /// <summary>Whether it can be sent, when it was asked for.</summary>
-    public FlowHealth? Health { get; init; }
+    /// <remarks>
+    /// The Flow, the WhatsApp Business Account, the business portfolio and the Meta app are
+    /// all involved. This is the answer to "why will it not publish" that
+    /// <see cref="ValidationErrors"/> does not give.
+    /// </remarks>
+    public MessagingHealth? Health { get; init; }
 }
 
 /// <summary>A new Flow.</summary>

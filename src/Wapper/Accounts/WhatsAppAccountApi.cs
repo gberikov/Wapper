@@ -1,3 +1,4 @@
+using Wapper.Flows;
 using Wapper.Internal;
 using Wapper.Templates;
 
@@ -9,6 +10,62 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
     /// <summary>The account fields the Marketing Messages API settings are read from.</summary>
     private const string MarketingMessagesFields =
         "marketing_messages_onboarding_status,disable_marketing_messages_on_cloud_api,degrees_of_freedom_spec";
+
+    private const string AccountFields =
+        "id,name,timezone_id,message_template_namespace,account_review_status," +
+        "business_verification_status,country,ownership_type,primary_business_location";
+
+    public async Task<WhatsAppAccount> GetAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await client.SendAsync(
+                await RequestAsync(HttpMethod.Get, $"?fields={AccountFields}", "account.get", cancellationToken)
+                    .ConfigureAwait(false),
+                WhatsAppJsonContext.Default.WhatsAppAccountPayload,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return new WhatsAppAccount
+        {
+            Id = response.Id ?? string.Empty,
+            Name = response.Name,
+            TimeZoneId = response.TimeZoneId,
+            MessageTemplateNamespace = response.MessageTemplateNamespace,
+            ReviewStatus = response.AccountReviewStatus?.ToUpperInvariant() switch
+            {
+                "APPROVED" => AccountReviewStatus.Approved,
+                "DEFERRED" => AccountReviewStatus.Deferred,
+                "PENDING" => AccountReviewStatus.Pending,
+                "REJECTED" => AccountReviewStatus.Rejected,
+                _ => AccountReviewStatus.Unknown,
+            },
+            RawReviewStatus = response.AccountReviewStatus,
+            BusinessVerificationStatus = response.BusinessVerificationStatus?.ToUpperInvariant() switch
+            {
+                "EXPIRED" => BusinessVerificationStatus.Expired,
+                "FAILED" => BusinessVerificationStatus.Failed,
+                "INELIGIBLE" => BusinessVerificationStatus.Ineligible,
+                "NOT_VERIFIED" => BusinessVerificationStatus.NotVerified,
+                "PENDING" => BusinessVerificationStatus.Pending,
+                "PENDING_NEED_MORE_INFO" => BusinessVerificationStatus.PendingNeedMoreInfo,
+                "PENDING_SUBMISSION" => BusinessVerificationStatus.PendingSubmission,
+                "REJECTED" => BusinessVerificationStatus.Rejected,
+                "REVOKED" => BusinessVerificationStatus.Revoked,
+                "VERIFIED" => BusinessVerificationStatus.Verified,
+                _ => BusinessVerificationStatus.Unknown,
+            },
+            RawBusinessVerificationStatus = response.BusinessVerificationStatus,
+            Country = response.Country,
+            OwnershipType = response.OwnershipType?.ToUpperInvariant() switch
+            {
+                "CLIENT_OWNED" => AccountOwnershipType.ClientOwned,
+                "ON_BEHALF_OF" => AccountOwnershipType.OnBehalfOf,
+                "SELF" => AccountOwnershipType.Self,
+                _ => AccountOwnershipType.Unknown,
+            },
+            RawOwnershipType = response.OwnershipType,
+            PrimaryBusinessLocation = response.PrimaryBusinessLocation,
+        };
+    }
 
     public async Task<IReadOnlyList<SubscribedApp>> GetSubscribedAppsAsync(
         CancellationToken cancellationToken = default)
@@ -23,13 +80,13 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
         return
         [
             .. (response.Data ?? [])
-                .Select(app => app.Data)
-                .OfType<SubscribedAppDataPayload>()
+                .Where(app => app.Data is not null)
                 .Select(app => new SubscribedApp
                 {
-                    Id = app.Id,
-                    Name = app.Name,
-                    Link = app.Link,
+                    Id = app.Data!.Id,
+                    Name = app.Data.Name,
+                    Link = app.Data.Link,
+                    OverrideCallbackUrl = FlowMapping.ParseUri(app.OverrideCallbackUri),
                 }),
         ];
     }
@@ -40,6 +97,26 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
                     .ConfigureAwait(false),
                 cancellationToken)
             .ConfigureAwait(false);
+
+    public async Task SubscribeAsync(
+        Uri callbackUrl,
+        string verifyToken,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = WebhookOverridePayload.Create(callbackUrl, verifyToken);
+        var request = await RequestAsync(HttpMethod.Post, "subscribed_apps", "account.subscribe", cancellationToken)
+            .ConfigureAwait(false);
+
+        await client.SendAsync(
+                request with
+                {
+                    Content = GraphContent.Json(
+                        payload,
+                        WhatsAppJsonContext.Default.WebhookOverridePayload),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     public async Task UnsubscribeAsync(CancellationToken cancellationToken = default) =>
         await client.SendAsync(

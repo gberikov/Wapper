@@ -16,6 +16,10 @@ internal sealed class SendMessagePayload
     [JsonPropertyName("messaging_product")]
     public string MessagingProduct { get; set; } = "whatsapp";
 
+    /// <summary>Which Messaging account pays, when the tenant names one.</summary>
+    [JsonPropertyName("messaging_account_id")]
+    public string? MessagingAccountId { get; set; }
+
     /// <summary>
     /// Omitted for a read receipt, which goes to the same endpoint but carries a status
     /// instead of a recipient.

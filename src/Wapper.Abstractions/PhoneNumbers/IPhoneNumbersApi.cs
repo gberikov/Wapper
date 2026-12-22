@@ -11,6 +11,22 @@ public enum VerificationCodeMethod
 }
 
 /// <summary>
+/// The callback URLs that apply to a phone number. Meta sends its messages and statuses to the
+/// first of the three that is set.
+/// </summary>
+public sealed record WebhookCallbacks
+{
+    /// <summary>The number's own, when it has one.</summary>
+    public Uri? PhoneNumber { get; init; }
+
+    /// <summary>The account's, when it has one.</summary>
+    public Uri? BusinessAccount { get; init; }
+
+    /// <summary>The one set on the Meta app.</summary>
+    public Uri? Application { get; init; }
+}
+
+/// <summary>
 /// Reading the business phone numbers of a WhatsApp Business Account, and getting one onto
 /// the Cloud API.
 /// </summary>
@@ -52,6 +68,19 @@ public interface IPhoneNumbersApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Asks whether the number can send, and what is in the way if it cannot.
+    /// </summary>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Covers the number, the WhatsApp Business Account, the business portfolio and the Meta
+    /// app, any of which can be the reason, with Meta's own explanation for each.
+    /// </remarks>
+    Task<MessagingHealth> GetHealthAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Sets the two-step verification PIN.
     /// </summary>
     /// <param name="pin">Six digits.</param>
@@ -60,7 +89,8 @@ public interface IPhoneNumbersApi
     /// <remarks>
     /// The PIN is required to register the number and to delete it, and this is the only way
     /// to set a new one without knowing the old one. Two-step verification cannot be switched
-    /// off through the API.
+    /// off through the API. Meta is retiring the PIN for eligible numbers, which then have none
+    /// to set.
     /// </remarks>
     Task SetTwoStepPinAsync(
         string pin,
@@ -117,6 +147,7 @@ public interface IPhoneNumbersApi
     /// </summary>
     /// <param name="pin">
     /// The number's six-digit two-step verification PIN. If it has none yet, this sets it.
+    /// Meta is retiring the PIN for eligible numbers and still requires six digits here.
     /// </param>
     /// <param name="dataLocalizationRegion">
     /// Two-letter ISO 3166 country code to keep data at rest in — <c>DE</c>, <c>IN</c>,
@@ -185,6 +216,45 @@ public interface IPhoneNumbersApi
     /// </remarks>
     Task SetEncryptionKeyAsync(
         string publicKey,
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Reads where the number's webhooks go.</summary>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<WebhookCallbacks> GetWebhookCallbacksAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends the number's webhooks to a callback URL of its own, ahead of the account's and
+    /// the app's.
+    /// </summary>
+    /// <param name="callbackUrl">An <c>https</c> address of at most 200 characters.</param>
+    /// <param name="verifyToken">
+    /// What the endpoint there expects in the subscription handshake, which for this library's
+    /// is <c>WhatsAppOptions.WebhookVerifyToken</c>.
+    /// </param>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Meta checks the address with that handshake while the call runs, so the endpoint has to
+    /// be up already. The app still has to be subscribed to the account, and template and
+    /// account events still go to the app's own URL.
+    /// </remarks>
+    Task SetWebhookOverrideAsync(
+        Uri callbackUrl,
+        string verifyToken,
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes the number's own callback URL, so its webhooks go to the account's, or to the
+    /// app's when the account has none.
+    /// </summary>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task RemoveWebhookOverrideAsync(
         string? phoneNumberId = null,
         CancellationToken cancellationToken = default);
 }

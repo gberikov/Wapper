@@ -32,14 +32,15 @@ public class DatabaseTenantSecretTests
         string signedWith,
         HttpStatusCode expected)
     {
+        var database = new Database();
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
 
         builder.Services.AddWhatsApp();
         builder.Services.AddWhatsAppWebhooks();
-        builder.Services.AddSingleton<IWhatsAppCredentialsProvider, Database>();
-        builder.Services.AddSingleton<IWhatsAppWebhookTenantResolver, Database>();
+        builder.Services.AddSingleton<IWhatsAppCredentialsProvider>(database);
+        builder.Services.AddSingleton<IWhatsAppWebhookTenantResolver>(database);
 
         await using var app = builder.Build();
         app.MapWhatsAppWebhookForTenants("/whatsapp");
@@ -54,6 +55,8 @@ public class DatabaseTenantSecretTests
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
+        // Each read is a query, and the checks after the signature need the same row.
+        Assert.Equal(1, database.SecretsRead);
     }
 
     [Theory]

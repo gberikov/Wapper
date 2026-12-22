@@ -69,6 +69,13 @@ internal sealed class PhoneNumberListResponse
     public GraphPagingPayload? Paging { get; set; }
 }
 
+/// <summary>Wire shape of a phone number asked only for its health.</summary>
+internal sealed class PhoneNumberHealthResponse
+{
+    [JsonPropertyName("health_status")]
+    public MessagingHealthPayload? HealthStatus { get; set; }
+}
+
 /// <summary>Wire shape of a two-step verification PIN change.</summary>
 internal sealed class TwoStepPinPayload
 {

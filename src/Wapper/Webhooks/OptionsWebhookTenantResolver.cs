@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Wapper.Internal;
@@ -34,38 +35,77 @@ internal sealed class OptionsWebhookTenantResolver(
 
     private string? Resolve(WhatsAppWebhookOrigin origin)
     {
-        // The number first, because it names exactly one tenant.
-        if (origin.PhoneNumberId is { Length: > 0 } number)
+        string? best = null;
+        var bestRank = 0;
+        Exception? broken = null;
+
+        foreach (var tenant in Candidates())
         {
-            foreach (var tenant in Candidates())
+            WhatsAppOptions configured;
+
+            try
             {
-                if (string.Equals(options.Get(tenant).PhoneNumberId, number, StringComparison.Ordinal))
-                {
-                    return tenant;
-                }
+                configured = options.Get(tenant);
+            }
+            catch (Exception exception) when (exception is OptionsValidationException or InvalidOperationException)
+            {
+                // Settings that fail validation or do not bind. One tenant's mistake must not
+                // stop the others' deliveries.
+                broken ??= exception;
+                continue;
+            }
+
+            // The first of equals wins. Several tenants usually share an account, and any of
+            // them will do: what is being resolved is which app secret the delivery was signed
+            // with, and tenants on one account are on one app.
+            if (Rank(configured, origin) is var rank && rank > bestRank)
+            {
+                (best, bestRank) = (tenant, rank);
             }
         }
 
-        // An account-level delivery names no number, so there is only the account to go on.
-        // Several tenants usually share one, and any of them will do: what is being resolved
-        // is which app secret the delivery was signed with, and tenants on one account are on
-        // one app.
-        if (origin.BusinessAccountId is { Length: > 0 } account)
+        // The delivery may be the broken tenant's when nobody else has the number it names, or
+        // the account where it names no number. "Nobody's" would let an event for that tenant
+        // through on another's signature, so this fails instead, and Meta repeats the delivery.
+        if (broken is not null && bestRank < (string.IsNullOrEmpty(origin.PhoneNumberId) ? 1 : NumberRank))
         {
-            foreach (var tenant in Candidates())
-            {
-                if (string.Equals(
-                    options.Get(tenant).WhatsAppBusinessAccountId,
-                    account,
-                    StringComparison.Ordinal))
-                {
-                    return tenant;
-                }
-            }
+            ExceptionDispatchInfo.Throw(broken);
         }
 
-        return null;
+        return best;
     }
+
+    /// <summary>The lowest rank of a tenant that has the number.</summary>
+    private const int NumberRank = 3;
+
+    /// <summary>How well a tenant fits a delivery; zero when it does not.</summary>
+    /// <remarks>
+    /// The number always outweighs the account, so a delivery cannot be claimed by naming
+    /// one's own account beside somebody else's number. The account decides between tenants
+    /// that share a number. A number on its own is still enough, so a tenant whose account id
+    /// is wrong or missing keeps receiving.
+    /// </remarks>
+    private static int Rank(WhatsAppOptions tenant, WhatsAppWebhookOrigin origin)
+    {
+        var account =
+            Same(tenant.MessagingAccountId, origin.BusinessAccountId) ? 2
+            : Same(tenant.WhatsAppBusinessAccountId, origin.BusinessAccountId) ? 1
+            : 0;
+
+        if (!Same(tenant.PhoneNumberId, origin.PhoneNumberId))
+        {
+            // An account-level delivery names no number, so there is only the account to go on.
+            return account;
+        }
+
+        var namesNoAccount = string.IsNullOrWhiteSpace(tenant.MessagingAccountId)
+            && string.IsNullOrWhiteSpace(tenant.WhatsAppBusinessAccountId);
+
+        return NumberRank + (account > 0 ? 1 + account : namesNoAccount ? 1 : 0);
+    }
+
+    private static bool Same(string? configured, string? named) =>
+        !string.IsNullOrEmpty(named) && string.Equals(configured, named, StringComparison.Ordinal);
 
     /// <summary>Every tenant name worth asking the options about.</summary>
     private IEnumerable<string> Candidates()

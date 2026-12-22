@@ -235,6 +235,98 @@ public class PhoneNumbersApiTests
         Assert.Empty(handler.Requests);
     }
 
+    [Fact]
+    public async Task The_health_of_a_number_says_what_is_in_the_way_of_a_send()
+    {
+        var (numbers, handler) = Create("""
+            {"health_status":{"can_send_message":"BLOCKED","entities":[
+              {"entity_type":"PHONE_NUMBER","id":"106540352242922","can_send_message":"LIMITED",
+               "can_receive_call_sip":"AVAILABLE",
+               "additional_info":["Your display name has not been approved yet."]},
+              {"entity_type":"WABA","id":"102290129340398","can_send_message":"BLOCKED",
+               "errors":[{"error_code":141006,"error_description":"There is an error with the payment method.",
+                          "possible_solution":"https://example.com/fix"}]},
+              {"entity_type":"BUSINESS","id":"1","can_send_message":"AVAILABLE"},
+              {"entity_type":"APP","id":"2","can_send_message":"SOMETHING_NEW"}]},"id":"106540352242922"}
+            """);
+
+        var health = await numbers.GetHealthAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/106540352242922?fields=health_status",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
+        Assert.Equal(MessagingAvailability.Blocked, health.CanSendMessage);
+        Assert.Equal(
+            [MessagingAvailability.Limited, MessagingAvailability.Blocked, MessagingAvailability.Available, MessagingAvailability.Unknown],
+            health.Entities.Select(entity => entity.CanSendMessage));
+        Assert.Equal("Your display name has not been approved yet.", Assert.Single(health.Entities[0].AdditionalInfo));
+        Assert.Equal(141006, Assert.Single(health.Entities[1].Errors).Code);
+        Assert.Equal("SOMETHING_NEW", health.Entities[3].RawCanSendMessage);
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_health_status_is_unknown_rather_than_healthy()
+    {
+        var (numbers, _) = Create("""{"id":"106540352242922"}""");
+
+        var health = await numbers.GetHealthAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(MessagingAvailability.Unknown, health.CanSendMessage);
+    }
+
+    [Fact]
+    public async Task A_number_s_own_callback_url_is_written_under_webhook_configuration()
+    {
+        var (numbers, handler) = Create(Ok);
+        var ct = TestContext.Current.CancellationToken;
+
+        await numbers.SetWebhookOverrideAsync(
+            new Uri("https://acme.example/whatsapp"),
+            "verify-me",
+            cancellationToken: ct);
+        await numbers.RemoveWebhookOverrideAsync("999888777", ct);
+
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/106540352242922",
+            handler.Requests[0].RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            """{"webhook_configuration":{"override_callback_uri":"https://acme.example/whatsapp","verify_token":"verify-me"}}""",
+            handler.Bodies[0]);
+        // Removed by an empty address. Leaving the property out would change nothing.
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/999888777",
+            handler.Requests[1].RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            """{"webhook_configuration":{"override_callback_uri":""}}""",
+            handler.Bodies[1]);
+    }
+
+    [Theory]
+    [InlineData("""
+        {"webhook_configuration":{"phone_number":"https://p.example/","whatsapp_business_account":"https://w.example/",
+          "application":"https://a.example/"},"id":"1"}
+        """, "https://p.example/", "https://w.example/", "https://a.example/")]
+    [InlineData("""
+        {"webhook_configuration":{"application":"https://a.example/"},"id":"1"}
+        """, null, null, "https://a.example/")]
+    [InlineData("""{"id":"1"}""", null, null, null)]
+    public async Task Where_a_number_s_webhooks_go_is_read_at_every_level(
+        string response,
+        string? number,
+        string? account,
+        string? app)
+    {
+        var (numbers, handler) = Create(response);
+
+        var callbacks = await numbers.GetWebhookCallbacksAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("?fields=webhook_configuration", Assert.Single(handler.Requests).RequestUri!.Query);
+        Assert.Equal(number, callbacks.PhoneNumber?.AbsoluteUri);
+        Assert.Equal(account, callbacks.BusinessAccount?.AbsoluteUri);
+        Assert.Equal(app, callbacks.Application?.AbsoluteUri);
+    }
+
     private static (IPhoneNumbersApi Numbers, StubHttpMessageHandler Handler) Create(
         string response,
         WhatsAppCredentials? credentials = null)
