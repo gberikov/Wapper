@@ -766,6 +766,19 @@ public class TemplatesApiTests
         Assert.Single(handler.Requests);
     }
 
+    [Fact]
+    public async Task A_flow_button_that_names_no_flow_reads_back_and_blocks_an_edit()
+    {
+        var (templates, handler) = Create(FlowPage("\"flow_action\":\"navigate\""));
+
+        var template = await Single(templates);
+
+        Assert.Null(Assert.Single(template.Buttons).Flow!.Id);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            templates.UpdateAsync("1", template, TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
+    }
+
     private static string FlowPage(string fields) =>
         """
         {"data":[{"name":"n","language":"en","category":"MARKETING","status":"APPROVED","id":"1",

@@ -491,6 +491,11 @@ public static class TemplateValidation
 
         if (component.Parameters.Count == expected)
         {
+            if (declared.Kind == TemplateButtonKind.Flow)
+            {
+                ValidateFlow(declared, index, component.Parameters[0], issues);
+            }
+
             return;
         }
 
@@ -503,6 +508,37 @@ public static class TemplateValidation
             Description = $"Button {index} takes {expected} value(s), and the message sends " +
                           $"{component.Parameters.Count}.",
         });
+    }
+
+    private static void ValidateFlow(
+        TemplateButton declared,
+        int index,
+        TemplateParameter parameter,
+        List<TemplateIssue> issues)
+    {
+        if (parameter.Type != "action")
+        {
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.Button,
+                Problem = TemplateProblem.WrongKind,
+                Description = $"Button {index} is a Flow button, and the message fills it with " +
+                              $"a '{parameter.Type}' value. Build it with " +
+                              $"{nameof(TemplateComponent)}.{nameof(TemplateComponent.FlowButton)}.",
+            });
+        }
+        else if (declared.Flow?.Action == FlowAction.DataExchange
+                 && !string.IsNullOrWhiteSpace(parameter.FlowDataJson))
+        {
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.Button,
+                Problem = TemplateProblem.Unexpected,
+                Description = $"Button {index} opens a Flow that asks its endpoint for the first " +
+                              "screen, and the message hands that screen data of its own. Meta " +
+                              "refuses it with 131009.",
+            });
+        }
     }
 
     /// <summary>How many values the button takes when the message does fill it.</summary>

@@ -89,7 +89,9 @@ await whatsApp.Messages.SendTemplateAsync(
 ```
 
 The component goes on every send, even when there is nothing to hand the first screen: Meta
-refuses the message without it, with `131008`. `Template.Validate` catches that beforehand.
+refuses the message without it, with `131008`. A button whose Flow asks its endpoint for the
+first screen takes no `dataJson`, and Meta refuses one with `131009`; put what the endpoint
+needs behind the token. `Template.Validate` catches both beforehand.
 
 ## The reply
 

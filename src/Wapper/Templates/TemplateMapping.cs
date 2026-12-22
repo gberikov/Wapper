@@ -438,6 +438,14 @@ internal static class TemplateMapping
             $"{nameof(TemplateButton.FlowByName)} or {nameof(TemplateButton.FlowFromJson)}.",
             nameof(button));
 
+        if (flow is { Id: null, Name: null, Json: null })
+        {
+            throw new ArgumentException(
+                "A Flow button names its Flow by id, by name or by its JSON, and this one has " +
+                "none of them.",
+                nameof(button));
+        }
+
         return new TemplateButtonDefinitionPayload
         {
             Type = "FLOW",

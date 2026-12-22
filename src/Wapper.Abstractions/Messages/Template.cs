@@ -108,6 +108,8 @@ public sealed record TemplateComponent
     /// </param>
     /// <param name="dataJson">
     /// Values to hand the first screen, as a non-empty JSON object. The shape is the Flow's own.
+    /// Leave it unset when the template's button uses <see cref="FlowAction.DataExchange"/>: the
+    /// Flow's endpoint supplies the first screen, and Meta refuses data beside it.
     /// </param>
     public static TemplateComponent FlowButton(int index, string flowToken, string? dataJson = null) => new()
     {
@@ -157,10 +159,10 @@ public sealed record TemplateParameter
     public string? CouponCode { get; init; }
 
     /// <summary>The token the reply comes back with, for a Flow button.</summary>
-    public string? FlowToken { get; init; }
+    public string? FlowToken { get; private init; }
 
     /// <summary>What the Flow's first screen is handed, as a JSON object, for a Flow button.</summary>
-    public string? FlowDataJson { get; init; }
+    public string? FlowDataJson { get; private init; }
 
     /// <summary>The point, for a template whose header is a map.</summary>
     public Location? Location { get; init; }

@@ -84,7 +84,7 @@ public sealed record TemplateFlow          // internal constructor
 - These checks live in the three methods, not in the mapping. A template read from Meta without
   a screen can still be updated.
 - An update writes `flow_id` when there is one, otherwise `flow_name`, otherwise `flow_json`,
-  never more than one. `flow_action` goes out only when it is known; an unknown `RawAction`
+  never more than one, and is refused when there is none. `flow_action` goes out only when it is known; an unknown `RawAction`
   refuses the update rather than being dropped.
 
 ### Wire
@@ -121,7 +121,10 @@ TemplateParameter.FromFlow(string flowToken, string? dataJson = null)
 
 ### `Template.Validate`
 
-- A Flow button takes `sub_type` `flow` and exactly one value.
+- A Flow button takes `sub_type` `flow` and exactly one value, of type `action`.
+- A button with `data_exchange` takes no `flow_action_data`: Meta refuses it with `131009`,
+  "Unexpected key" (a developer's report). Only `Validate` can tell, since the message does not
+  carry the button's action.
 - The message must fill it. Meta refuses a send without the component with `131008`, "Please
   specify a flow button component within template['components']" (developer reports; the guide
   only says the fields inside it are optional).
