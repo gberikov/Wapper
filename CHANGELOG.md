@@ -28,6 +28,8 @@ run against a live account.
 
 ### Fixed
 
+- **`Wapper.RateLimiting.Redis` needs StackExchange.Redis 3.6.0**, up from 3.5.0. In the versions
+  before it a connection could stop sending for good, and every command on it timed out.
 - **`SendCallToActionAsync` with a relative link** throws an `ArgumentException` that names the
   field, instead of an `InvalidOperationException`.
 
