@@ -19,27 +19,7 @@ internal static class FlowMapping
         DataApiVersion = payload.DataApiVersion,
         EndpointUri = ParseUri(payload.EndpointUri),
         Preview = payload.Preview.ToPreview(),
-        Health = payload.HealthStatus is { } health
-            ? new FlowHealth
-            {
-                CanSendMessage = ParseAvailability(health.CanSendMessage),
-                RawCanSendMessage = health.CanSendMessage,
-                Entities = [.. (health.Entities ?? []).Select(entity => new FlowHealthEntity
-                {
-                    EntityType = entity.EntityType,
-                    Id = entity.Id,
-                    CanSendMessage = ParseAvailability(entity.CanSendMessage),
-                    RawCanSendMessage = entity.CanSendMessage,
-                    Errors = [.. (entity.Errors ?? []).Select(error => new FlowHealthError
-                    {
-                        Code = error.ErrorCode,
-                        Description = error.ErrorDescription,
-                        PossibleSolution = error.PossibleSolution,
-                    })],
-                    AdditionalInfo = entity.AdditionalInfo ?? [],
-                })],
-            }
-            : null,
+        Health = payload.HealthStatus?.ToHealth(),
     };
 
     internal static FlowPreview? ToPreview(this FlowPreviewPayload? payload) =>
@@ -102,14 +82,6 @@ internal static class FlowMapping
             $"{category} is not a category the Cloud API accepts. Pick one of the documented " +
             "categories rather than a value read back from an older Flow.",
             nameof(category)),
-    };
-
-    internal static MessagingAvailability ParseAvailability(string? value) => value?.ToUpperInvariant() switch
-    {
-        "AVAILABLE" => MessagingAvailability.Available,
-        "LIMITED" => MessagingAvailability.Limited,
-        "BLOCKED" => MessagingAvailability.Blocked,
-        _ => MessagingAvailability.Unknown,
     };
 
     internal static Uri? ParseUri(string? value) =>
