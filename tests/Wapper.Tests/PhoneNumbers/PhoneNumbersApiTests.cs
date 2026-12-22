@@ -327,6 +327,72 @@ public class PhoneNumbersApiTests
         Assert.Equal(app, callbacks.Application?.AbsoluteUri);
     }
 
+    [Theory]
+    [InlineData("""{"data":[{"is_cart_enabled":false,"is_catalog_visible":true,"id":"727705352028726"}]}""", false, true)]
+    // Never touched, or answered in part: Meta's defaults.
+    [InlineData("""{"data":[]}""", true, false)]
+    [InlineData("""{"data":[{"id":"727705352028726"}]}""", true, false)]
+    public async Task Commerce_settings_are_read(string response, bool cart, bool catalog)
+    {
+        var (numbers, handler) = Create(response);
+
+        var settings = await numbers.GetCommerceSettingsAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(cart, settings.CartEnabled);
+        Assert.Equal(catalog, settings.CatalogVisible);
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/106540352242922/whatsapp_commerce_settings",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData(true, null, "?is_cart_enabled=true")]
+    [InlineData(null, false, "?is_catalog_visible=false")]
+    [InlineData(false, true, "?is_cart_enabled=false&is_catalog_visible=true")]
+    public async Task Only_the_commerce_settings_given_are_changed(bool? cart, bool? catalog, string query)
+    {
+        var (numbers, handler) = Create(Ok);
+
+        await numbers.UpdateCommerceSettingsAsync(
+            cart,
+            catalog,
+            "999888777",
+            TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/v26.0/999888777/whatsapp_commerce_settings", request.RequestUri!.AbsolutePath);
+        Assert.Equal(query, request.RequestUri.Query);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task A_blank_number_is_not_taken_for_the_tenant_s_own(string phoneNumberId)
+    {
+        var (numbers, handler) = Create(Ok);
+        var ct = TestContext.Current.CancellationToken;
+
+        // An id lost on the way here must not hide the tenant's catalog or take it offline.
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            numbers.UpdateCommerceSettingsAsync(catalogVisible: false, phoneNumberId: phoneNumberId, cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => numbers.DeregisterAsync(phoneNumberId, ct));
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Changing_no_commerce_setting_is_refused()
+    {
+        var (numbers, handler) = Create(Ok);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            numbers.UpdateCommerceSettingsAsync(cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Empty(handler.Requests);
+    }
+
     private static (IPhoneNumbersApi Numbers, StubHttpMessageHandler Handler) Create(
         string response,
         WhatsAppCredentials? credentials = null)

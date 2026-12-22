@@ -250,8 +250,10 @@ internal sealed class BusinessProfileApi(GraphApiClient client, string tenant) :
         _ => throw new ArgumentOutOfRangeException(nameof(vertical), vertical, null),
     };
 
+    // Only a number left out means the tenant's own. A blank one is an id lost on the way here,
+    // and is refused.
     private static string Target(string? phoneNumberId, WhatsAppCredentials credentials) =>
-        string.IsNullOrWhiteSpace(phoneNumberId)
+        phoneNumberId is null
             ? credentials.PhoneNumberId
             : GraphApiClient.PathSegment(phoneNumberId);
 }

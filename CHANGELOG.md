@@ -3,6 +3,36 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## 0.10.0
+
+Products from a catalog, carousels without a template, and the cart. **Breaking** for an
+implementer of `IMessagesApi` or `IPhoneNumbersApi`. Built from Meta's documentation and not yet
+run against a live account.
+
+### Added
+
+- **Product messages**: `Messages.SendProductAsync`, `SendProductListAsync`,
+  `SendProductCarouselAsync` and `SendCatalogAsync`.
+- **`Messages.SendCarouselAsync`**: 2 to 10 cards with a picture or a video and a link or quick
+  replies, without a template.
+- **`PhoneNumbers.GetCommerceSettingsAsync` and `UpdateCommerceSettingsAsync`**: whether a number
+  has a cart and shows its catalog.
+
+### Changed
+
+- **`IMessagesApi` has five more methods and `IPhoneNumbersApi` two**, which an implementer has to
+  add.
+- **A blank `phoneNumberId` is refused** on `PhoneNumbers` and `BusinessProfile`. It used to mean
+  the tenant's own number, so an id lost on the way could deregister it. Leave the argument out,
+  or pass `null`, for the tenant's own.
+
+### Fixed
+
+- **`Wapper.RateLimiting.Redis` needs StackExchange.Redis 3.6.0**, up from 3.5.0. In the versions
+  before it a connection could stop sending for good, and every command on it timed out.
+- **`SendCallToActionAsync` with a relative link** throws an `ArgumentException` that names the
+  field, instead of an `InvalidOperationException`.
+
 ## 0.9.0
 
 Meta's new account model, where one phone number can belong to several Messaging accounts, and

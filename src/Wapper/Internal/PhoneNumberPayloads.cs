@@ -76,6 +76,22 @@ internal sealed class PhoneNumberHealthResponse
     public MessagingHealthPayload? HealthStatus { get; set; }
 }
 
+/// <summary>Wire shape of a number's commerce settings, which come as a list of one.</summary>
+internal sealed class CommerceSettingsResponse
+{
+    [JsonPropertyName("data")]
+    public List<CommerceSettingsPayload>? Data { get; set; }
+}
+
+internal sealed class CommerceSettingsPayload
+{
+    [JsonPropertyName("is_cart_enabled")]
+    public bool? IsCartEnabled { get; set; }
+
+    [JsonPropertyName("is_catalog_visible")]
+    public bool? IsCatalogVisible { get; set; }
+}
+
 /// <summary>Wire shape of a two-step verification PIN change.</summary>
 internal sealed class TwoStepPinPayload
 {

@@ -88,6 +88,24 @@ Local storage cannot be moved or switched off in place: deregister, then registe
 Register a second time after a display name change is approved — `PhoneNumberNameChanged` with
 `DisplayNameDecision.Approved` is the signal. Re-registering before approval does nothing.
 
+## The cart and the catalog
+
+A number starts with the cart on and its catalog hidden:
+
+```csharp
+var settings = await whatsApp.PhoneNumbers.GetCommerceSettingsAsync(cancellationToken: ct);
+
+if (!settings.CatalogVisible)
+{
+    await whatsApp.PhoneNumbers.UpdateCommerceSettingsAsync(catalogVisible: true, cancellationToken: ct);
+}
+```
+
+What you leave out does not change. Without a cart customers still see products but cannot order
+them. Hiding the catalog again breaks the links to it that customers already have, and the button
+of a `SendCatalogAsync` message. Sending the products is in
+[Sending messages](sending.md#products-from-a-catalog).
+
 ## The account behind the number
 
 ```csharp

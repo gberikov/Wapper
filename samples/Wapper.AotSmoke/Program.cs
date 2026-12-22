@@ -168,6 +168,25 @@ try
     Check(cloudApi.LastBody?.Contains("\"enroll_status\":\"OPT_OUT\"", StringComparison.Ordinal) == true,
         "creative optimizations are written");
 
+    // 6. A carousel, whose cards nest an action inside an action, and the commerce settings.
+    cloudApi.NextBody = """{"data":[{"is_cart_enabled":false,"is_catalog_visible":true,"id":"1"}]}""";
+    var commerce = await client.PhoneNumbers.GetCommerceSettingsAsync();
+    Check(commerce is { CartEnabled: false, CatalogVisible: true }, "commerce settings are read");
+
+    cloudApi.NextBody = """{"messaging_product":"whatsapp","messages":[{"id":"wamid.CARDS"}]}""";
+    var card = new Wapper.Messages.CarouselCard
+    {
+        Header = Wapper.Messages.InteractiveHeader.FromImage(Wapper.Media.MediaSource.FromId("42")),
+        Buttons = [new Wapper.Messages.ReplyButton { Id = "more", Title = "Learn more" }],
+    };
+    await client.Messages.SendCarouselAsync(
+        "79000000001",
+        new Wapper.Messages.CarouselMessage { Body = "New", Cards = [card, card] });
+    Check(cloudApi.LastBody?.Contains(
+            """{"card_index":1,"type":"cta_url","header":{"type":"image","image":{"id":"42"}},"action":{"buttons":[{"type":"quick_reply","quick_reply":{"id":"more","title":"Learn more"}}]}}""",
+            StringComparison.Ordinal) == true,
+        "a carousel's cards are serialized");
+
     Console.WriteLine("Wapper AOT smoke: all checks passed.");
     return 0;
 }
