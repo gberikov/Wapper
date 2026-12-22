@@ -97,6 +97,16 @@ Step 2 prefers a tenant with no account id over one whose id is different, and f
 first match as today. So nothing changes for a configuration where each number has one tenant,
 even when its account id is wrong.
 
+When one tenant matches by `MessagingAccountId` and another by `WhatsAppBusinessAccountId`, the
+first wins.
+
+The endpoint needs a change too. After parsing, it looks every event's number up on its own to
+catch an event for a tenant on another app, and on a shared number that finds the wrong tenant.
+It now asks with the number and the account together first, and accepts the answer only when that
+tenant has the verified secret **and** its credentials name this number. The second condition is
+for custom resolvers that go by the account: the account on the entry is whatever the signer
+wrote.
+
 `IWhatsAppWebhookTenantResolver` does not change; its remarks and `docs/webhooks.md` say that a
 custom resolver has to look at both values once a number can be shared. Events keep carrying
 `BusinessAccountId`, which is how a handler tells the accounts apart.

@@ -34,38 +34,51 @@ internal sealed class OptionsWebhookTenantResolver(
 
     private string? Resolve(WhatsAppWebhookOrigin origin)
     {
-        // The number first, because it names exactly one tenant.
-        if (origin.PhoneNumberId is { Length: > 0 } number)
+        string? best = null;
+        var bestRank = 0;
+
+        foreach (var tenant in Candidates())
         {
-            foreach (var tenant in Candidates())
+            // The first of equals wins. Several tenants usually share an account, and any of
+            // them will do: what is being resolved is which app secret the delivery was signed
+            // with, and tenants on one account are on one app.
+            if (Rank(options.Get(tenant), origin) is var rank && rank > bestRank)
             {
-                if (string.Equals(options.Get(tenant).PhoneNumberId, number, StringComparison.Ordinal))
-                {
-                    return tenant;
-                }
+                (best, bestRank) = (tenant, rank);
             }
         }
 
-        // An account-level delivery names no number, so there is only the account to go on.
-        // Several tenants usually share one, and any of them will do: what is being resolved
-        // is which app secret the delivery was signed with, and tenants on one account are on
-        // one app.
-        if (origin.BusinessAccountId is { Length: > 0 } account)
-        {
-            foreach (var tenant in Candidates())
-            {
-                if (string.Equals(
-                    options.Get(tenant).WhatsAppBusinessAccountId,
-                    account,
-                    StringComparison.Ordinal))
-                {
-                    return tenant;
-                }
-            }
-        }
-
-        return null;
+        return best;
     }
+
+    /// <summary>How well a tenant fits a delivery; zero when it does not.</summary>
+    /// <remarks>
+    /// The number always outweighs the account, so a delivery cannot be claimed by naming
+    /// one's own account beside somebody else's number. The account decides between tenants
+    /// that share a number. A number on its own is still enough, so a tenant whose account id
+    /// is wrong or missing keeps receiving.
+    /// </remarks>
+    private static int Rank(WhatsAppOptions tenant, WhatsAppWebhookOrigin origin)
+    {
+        var account =
+            Same(tenant.MessagingAccountId, origin.BusinessAccountId) ? 2
+            : Same(tenant.WhatsAppBusinessAccountId, origin.BusinessAccountId) ? 1
+            : 0;
+
+        if (!Same(tenant.PhoneNumberId, origin.PhoneNumberId))
+        {
+            // An account-level delivery names no number, so there is only the account to go on.
+            return account;
+        }
+
+        var namesNoAccount = string.IsNullOrWhiteSpace(tenant.MessagingAccountId)
+            && string.IsNullOrWhiteSpace(tenant.WhatsAppBusinessAccountId);
+
+        return account > 0 ? 4 + account : namesNoAccount ? 4 : 3;
+    }
+
+    private static bool Same(string? configured, string? named) =>
+        !string.IsNullOrEmpty(named) && string.Equals(configured, named, StringComparison.Ordinal);
 
     /// <summary>Every tenant name worth asking the options about.</summary>
     private IEnumerable<string> Candidates()

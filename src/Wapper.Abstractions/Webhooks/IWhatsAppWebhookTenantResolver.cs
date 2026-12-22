@@ -16,7 +16,8 @@ namespace Wapper.Webhooks;
 /// number at all.
 /// </param>
 /// <param name="BusinessAccountId">
-/// The WhatsApp Business Account, from the <c>id</c> of the entry. Present on every delivery.
+/// The WhatsApp Business Account, which Meta now calls the Messaging account, from the
+/// <c>id</c> of the entry. Present on every delivery.
 /// </param>
 public readonly record struct WhatsAppWebhookOrigin(string? PhoneNumberId, string BusinessAccountId);
 
@@ -31,6 +32,12 @@ public readonly record struct WhatsAppWebhookOrigin(string? PhoneNumberId, strin
 /// for the handful of tenants an application configures; a host whose tenants live in a
 /// database registers its own, the same way it replaces
 /// <see cref="IWhatsAppCredentialsProvider"/>.
+/// </para>
+/// <para>
+/// A phone number can belong to several Messaging accounts, and so to several tenants. Where
+/// yours can, look at both values: the number first, then the account to choose between the
+/// tenants that have it. Once a delivery is verified this is also asked with one of the two
+/// left empty, to check that nothing in it belongs to a tenant on another app.
 /// </para>
 /// <para>
 /// Called once per delivery, before anything in it is trusted, so an implementation that
