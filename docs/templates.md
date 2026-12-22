@@ -163,14 +163,127 @@ back. `FlowFromJson` creates the Flow together with the template. Prefer
 JSON. A Flow whose endpoint picks the first screen takes `FlowAction.DataExchange` and no
 screen. Sending such a template is [in the Flows guide](flows.md#from-a-template).
 
-## What cannot be modelled yet
+## Carousels
 
-Carousel and limited-time-offer templates, and catalogue buttons, are
-[not covered yet](raw.md#what-is-not-covered-yet). A template that carries such a component
-still reads back — the component's type is listed under `Template.UnknownComponents` — but
-`UpdateAsync` refuses it rather than writing the template back without it: components are
-replaced wholesale on an edit, so that write would erase the component at Meta.
+A carousel is a body and 2 to 10 cards, each with a picture or a video, an optional text and
+buttons of its own:
 
+```csharp
+TemplateCard Card(string handle, string slug) => new()
+{
+    Header = TemplateHeader.FromImage(handle),
+    Buttons =
+    [
+        TemplateButton.QuickReply("More like this"),
+        TemplateButton.Link("Shop", "https://shop.example/{{1}}", example: slug),
+    ],
+};
+
+await whatsApp.Templates.CreateAsync(new Template
+{
+    Name = "new_plants",
+    Language = "en_US",
+    Category = TemplateCategory.Marketing,
+    Body = new TemplateBody { Text = "New this week:" },
+    Cards = [Card(elfHandle, "blue-elf"), Card(buddhaHandle, "buddha")],
+}, cancellationToken: ct);
+```
+
+Each card is filled with the same components as a template, and button positions are counted
+within the card:
+
+```csharp
+await whatsApp.Messages.SendTemplateAsync(customer, new TemplateMessage
+{
+    Name = "new_plants",
+    Language = "en_US",
+    Components =
+    [
+        TemplateComponent.Carousel(
+            new TemplateCardValues(
+                TemplateComponent.Header(TemplateParameter.FromImage(elfPhoto)),
+                TemplateComponent.QuickReplyButton(0, "more:blue-elf"),
+                TemplateComponent.UrlButton(1, "blue-elf")),
+            new TemplateCardValues(
+                TemplateComponent.Header(TemplateParameter.FromImage(buddhaPhoto)),
+                TemplateComponent.QuickReplyButton(0, "more:buddha"),
+                TemplateComponent.UrlButton(1, "buddha"))),
+    ],
+}, cancellationToken: ct);
+```
+
+- **Send exactly as many cards as the template was approved with.** Only a
+  [carousel of products](#products-from-a-catalog) takes another number.
+- **Give each quick reply its own payload.** The label is the same on every card, so without a
+  payload there is no telling which card was tapped. The tap arrives as a `TemplateButtonReply`.
+- Every card has the same parts: the same kind of header, a body on all or none, the same buttons
+  in the same order. The library checks this before it sends the template to Meta. Text lengths
+  it leaves to Meta: 160 characters for a card's body and 25 for a button.
+- `Validate` checks each card too, and says which one in `TemplateIssue.Card`.
+
+## Limited-time offers
+
+An offer has a heading of up to 16 characters and, if you want one, a countdown:
+
+```csharp
+await whatsApp.Templates.CreateAsync(new Template
+{
+    Name = "summer_offer",
+    Language = "en_US",
+    Category = TemplateCategory.Marketing,
+    LimitedTimeOffer = new TemplateLimitedTimeOffer { Text = "Expiring offer!", HasExpiration = true },
+    Body = new TemplateBody { Text = "25% off everything until Sunday." },
+    Buttons =
+    [
+        TemplateButton.CopyCode("SUMMER25"),
+        TemplateButton.Link("Shop", "https://shop.example/summer"),
+    ],
+}, cancellationToken: ct);
+
+await whatsApp.Messages.SendTemplateAsync(customer, new TemplateMessage
+{
+    Name = "summer_offer",
+    Language = "en_US",
+    Components =
+    [
+        TemplateComponent.LimitedTimeOffer(expiresAt),
+        TemplateComponent.CopyCodeButton(0, "SUMMER25"),
+    ],
+}, cancellationToken: ct);
+```
+
+Put the copy-code button first; Meta expects the link after it. The code takes 15 characters here,
+the body 600, the header is an image or a video, and there is no footer. After the offer ends the
+copy-code button disappears. WhatsApp Web and desktop show the message without the countdown.
+
+## Products from a catalog
+
+The catalog has to be connected to the account. A product is named by your own SKU, as in
+[product messages](sending.md#products-from-a-catalog); unlike those, a template can be sent
+outside the 24-hour window.
+
+| Shows | In the template | When sending |
+|---|---|---|
+| One product | `TemplateHeader.FromProduct()`, `TemplateButton.Product()` | `TemplateComponent.Header(TemplateParameter.FromProduct(catalogId, sku))` |
+| Up to 30 products | `TemplateButton.ProductList()` | `TemplateComponent.ProductListButton(0, thumbnailSku, sections)` |
+| The whole catalog | `TemplateButton.Catalog()` | `TemplateComponent.CatalogButton(0, thumbnailSku)`; without a SKU, the first product's picture |
+| Products side by side | two `Cards` with a product header and `TemplateButton.Product()` | `TemplateComponent.Carousel(...)`, 2 to 10 cards with a product header each |
+
+Define a carousel of products with two cards; the same template then takes up to ten:
+
+```csharp
+TemplateComponent.Carousel(
+    [.. skus.Select(sku => new TemplateCardValues(
+        TemplateComponent.Header(TemplateParameter.FromProduct(catalogId, sku))))])
+```
+
+## Components this library does not know
+
+A template with a component, a header format or a part of a card that is new to this library still
+reads back. Its type is listed under `Template.UnknownComponents` and its JSON under
+`UnknownComponentsJson`. `UpdateAsync` refuses such a template rather than writing it back
+without that part: components are replaced wholesale on an edit, so that write would erase it at
+Meta. A GIF header is one example.
 
 ## Time to live
 

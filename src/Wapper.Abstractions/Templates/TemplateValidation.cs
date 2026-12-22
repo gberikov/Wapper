@@ -43,6 +43,11 @@ public sealed record TemplateIssue
     /// </summary>
     public string? Parameter { get; init; }
 
+    /// <summary>
+    /// The card of a carousel it is about, counting from zero. Unset for the template itself.
+    /// </summary>
+    public int? Card { get; init; }
+
     /// <summary>What is wrong, in a sentence.</summary>
     public required string Description { get; init; }
 
@@ -61,6 +66,9 @@ public sealed record TemplateIssue
 /// </remarks>
 public static class TemplateValidation
 {
+    private const int MinCards = 2;
+    private const int MaxCards = 10;
+
     /// <summary>
     /// Everything the Cloud API would reject this message for, or an empty list when the
     /// values fit the template.
@@ -96,8 +104,119 @@ public static class TemplateValidation
         ValidateHeader(template, Component(message, TemplateComponentType.Header, issues), issues);
         ValidateBody(template, Component(message, TemplateComponentType.Body, issues), issues);
         ValidateButtons(template, message, issues);
+        ValidateOffer(template, Component(message, TemplateComponentType.LimitedTimeOffer, issues), issues);
+        ValidateCards(template, Component(message, TemplateComponentType.Carousel, issues), issues);
 
         return issues;
+    }
+
+    private static void ValidateOffer(
+        Template template,
+        TemplateComponent? component,
+        List<TemplateIssue> issues)
+    {
+        if (template.LimitedTimeOffer is not { } offer)
+        {
+            RefuseUndeclared(template, component, "LIMITED_TIME_OFFER", issues);
+            return;
+        }
+
+        if (component is null ? offer.HasExpiration == true : component.Parameters is not [{ ExpiresAt: not null }])
+        {
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.LimitedTimeOffer,
+                Problem = TemplateProblem.Missing,
+                Description = "The template shows when its offer ends, and the message does not say. " +
+                              $"Add {nameof(TemplateComponent)}.{nameof(TemplateComponent.LimitedTimeOffer)}.",
+            });
+        }
+    }
+
+    private static void ValidateCards(
+        Template template,
+        TemplateComponent? component,
+        List<TemplateIssue> issues)
+    {
+        var declared = template.Cards;
+
+        if (declared.Count == 0)
+        {
+            RefuseUndeclared(template, component, "CAROUSEL", issues);
+            return;
+        }
+
+        var cards = component?.Cards ?? [];
+
+        // A template of products is defined with two cards and sent with up to ten. One of
+        // pictures or videos is sent with exactly the cards it was approved with.
+        var products = declared[0].Header.Format == TemplateHeaderFormat.Product;
+        var (min, max) = products ? (MinCards, MaxCards) : (declared.Count, declared.Count);
+
+        if (cards.Count < min || cards.Count > max)
+        {
+            var expected = products ? $"{min} to {max}" : $"exactly {declared.Count}";
+
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.Carousel,
+                Problem = cards.Count < min ? TemplateProblem.Missing : TemplateProblem.Unexpected,
+                Description = $"The template takes {expected} cards, and the message sends {cards.Count}.",
+            });
+        }
+
+        for (var index = 0; index < Math.Min(cards.Count, max); index++)
+        {
+            foreach (var issue in ValidateCard(
+                         template,
+                         declared[Math.Min(index, declared.Count - 1)],
+                         cards[index]))
+            {
+                issues.Add(issue with { Card = index, Description = $"Card {index}: {issue.Description}" });
+            }
+        }
+    }
+
+    /// <summary>A card is a small template: a header, a body and buttons of its own.</summary>
+    private static IReadOnlyList<TemplateIssue> ValidateCard(
+        Template template,
+        TemplateCard declared,
+        TemplateCardValues values) =>
+        new Template
+        {
+            Name = template.Name,
+            Language = template.Language,
+            Category = TemplateCategory.Marketing,
+            ParameterFormat = template.ParameterFormat,
+            Header = declared.Header,
+            Body = declared.Body ?? new TemplateBody { Text = string.Empty },
+            Buttons = declared.Buttons,
+        }.Validate(new TemplateMessage
+        {
+            Name = template.Name,
+            Language = template.Language,
+            Components = values.Components,
+        });
+
+    private static void RefuseUndeclared(
+        Template template,
+        TemplateComponent? component,
+        string wireType,
+        List<TemplateIssue> issues)
+    {
+        // A template that has the component in a form this library cannot read says nothing
+        // about what it takes.
+        if (component is null || template.UnknownComponents.Contains(wireType, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        issues.Add(new TemplateIssue
+        {
+            Component = component.Type,
+            Problem = TemplateProblem.Unexpected,
+            Description = $"The template has no {Name(component.Type)}, and the message fills one.",
+        });
     }
 
     /// <summary>The header or the body component, of which Meta allows exactly one.</summary>
@@ -170,6 +289,7 @@ public static class TemplateValidation
             TemplateHeaderFormat.Image => "image",
             TemplateHeaderFormat.Video => "video",
             TemplateHeaderFormat.Document => "document",
+            TemplateHeaderFormat.Product => "product",
             _ => "location",
         };
 
@@ -457,6 +577,8 @@ public static class TemplateValidation
             TemplateButtonKind.CopyCode => ["copy_code"],
             TemplateButtonKind.OneTimePassword => ["url", "copy_code"],
             TemplateButtonKind.Flow => ["flow"],
+            TemplateButtonKind.ProductList => ["mpm"],
+            TemplateButtonKind.Catalog => ["catalog"],
             _ => [],
         };
 
@@ -487,6 +609,12 @@ public static class TemplateValidation
             return;
         }
 
+        // The picture on a catalog template is the sender's choice.
+        if (declared.Kind == TemplateButtonKind.Catalog && component.Parameters.Count == 0)
+        {
+            return;
+        }
+
         var expected = ValuesFor(declared);
 
         if (component.Parameters.Count == expected)
@@ -494,6 +622,33 @@ public static class TemplateValidation
             if (declared.Kind == TemplateButtonKind.Flow)
             {
                 ValidateFlow(declared, index, component.Parameters[0], issues);
+            }
+            else if (declared.Kind is TemplateButtonKind.ProductList or TemplateButtonKind.Catalog
+                     && (component.Parameters[0].ThumbnailProductId is null
+                         || component.Parameters[0].Sections is null == (declared.Kind == TemplateButtonKind.ProductList)))
+            {
+                var factory = declared.Kind == TemplateButtonKind.Catalog
+                    ? nameof(TemplateComponent.CatalogButton)
+                    : nameof(TemplateComponent.ProductListButton);
+
+                issues.Add(new TemplateIssue
+                {
+                    Component = TemplateComponentType.Button,
+                    Problem = TemplateProblem.WrongKind,
+                    Description = $"Button {index} is a {Name(declared.Kind)}, and the message fills " +
+                                  $"it with a value of another kind. Build it with " +
+                                  $"{nameof(TemplateComponent)}.{factory}.",
+                });
+            }
+            else if (component.Parameters[0].Sections is { } sections
+                     && ProductListRules.Check(sections, template: true) is var (problem, description))
+            {
+                issues.Add(new TemplateIssue
+                {
+                    Component = TemplateComponentType.Button,
+                    Problem = problem,
+                    Description = description,
+                });
             }
 
             return;
@@ -516,7 +671,8 @@ public static class TemplateValidation
         TemplateParameter parameter,
         List<TemplateIssue> issues)
     {
-        if (parameter.Type != "action")
+        // Catalog and product list buttons send an "action" too.
+        if (parameter.FlowToken is null)
         {
             issues.Add(new TemplateIssue
             {
@@ -547,7 +703,8 @@ public static class TemplateValidation
         // The payload a quick reply sends back is the sender's, not the template's: the
         // template carries only the label.
         TemplateButtonKind.QuickReply or TemplateButtonKind.CopyCode
-            or TemplateButtonKind.OneTimePassword or TemplateButtonKind.Flow => 1,
+            or TemplateButtonKind.OneTimePassword or TemplateButtonKind.Flow
+            or TemplateButtonKind.ProductList or TemplateButtonKind.Catalog => 1,
 
         // Only a URL with a placeholder in it takes a suffix. Sending one for a fixed link is
         // rejected just as firmly as leaving one out.
@@ -566,7 +723,7 @@ public static class TemplateValidation
         // Everything inside a Flow button's component is optional to Meta, and the component
         // itself is not: a message without one is refused with 131008.
         TemplateButtonKind.CopyCode or TemplateButtonKind.OneTimePassword
-            or TemplateButtonKind.Flow => true,
+            or TemplateButtonKind.Flow or TemplateButtonKind.ProductList => true,
         TemplateButtonKind.Url => HasPlaceholder(button),
         _ => false,
     };
@@ -578,6 +735,8 @@ public static class TemplateValidation
     {
         TemplateComponentType.Header => "header",
         TemplateComponentType.Body => "body",
+        TemplateComponentType.Carousel => "carousel",
+        TemplateComponentType.LimitedTimeOffer => "limited-time offer",
         _ => "button",
     };
 
@@ -590,6 +749,9 @@ public static class TemplateValidation
         TemplateButtonKind.VoiceCall => "voice-call button",
         TemplateButtonKind.OneTimePassword => "passcode button",
         TemplateButtonKind.Flow => "Flow button",
+        TemplateButtonKind.Product => "product button",
+        TemplateButtonKind.ProductList => "product list button",
+        TemplateButtonKind.Catalog => "catalog button",
         _ => "button of a kind this library does not know",
     };
 
