@@ -65,6 +65,47 @@ public class AccountApiTests
         Assert.Equal("app-1", app.Id);
         Assert.Equal("Orders", app.Name);
         Assert.Equal("https://x", app.Link);
+        Assert.Null(app.OverrideCallbackUrl);
+    }
+
+    [Fact]
+    public async Task An_account_s_own_callback_url_is_set_on_the_subscription_and_read_back_from_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = StubHttpMessageHandler.Sequence(
+            (HttpStatusCode.OK, Ok),
+            (HttpStatusCode.OK, """
+                {"data":[{"whatsapp_business_api_data":{"id":"app-1"},
+                          "override_callback_uri":"https://acme.example/whatsapp"}]}
+                """));
+        var account = CreateAccount(handler);
+
+        await account.SubscribeAsync(new Uri("https://acme.example/whatsapp"), "verify-me", ct);
+        var app = Assert.Single(await account.GetSubscribedAppsAsync(ct));
+
+        Assert.EndsWith("/102290129340398/subscribed_apps", handler.Requests[0].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal(
+            """{"override_callback_uri":"https://acme.example/whatsapp","verify_token":"verify-me"}""",
+            handler.Bodies[0]);
+        Assert.Equal(new Uri("https://acme.example/whatsapp"), app.OverrideCallbackUrl);
+    }
+
+    [Theory]
+    [InlineData("http://acme.example/whatsapp", "t", "callbackUrl")]
+    [InlineData("/whatsapp", "t", "callbackUrl")]
+    [InlineData(null, "t", "callbackUrl")]
+    [InlineData("https://acme.example/whatsapp", " ", "verifyToken")]
+    public async Task A_callback_url_Meta_would_refuse_never_reaches_it(string? url, string token, string parameter)
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, Ok);
+        // Null stands for one character over the 200 Meta takes.
+        var callback = new Uri(url ?? "https://acme.example/".PadRight(201, 'a'), UriKind.RelativeOrAbsolute);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            CreateAccount(handler).SubscribeAsync(callback, token, TestContext.Current.CancellationToken));
+
+        Assert.Equal(parameter, exception.ParamName);
+        Assert.Empty(handler.Requests);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Wapper.Flows;
 using Wapper.Internal;
 using Wapper.Templates;
 
@@ -23,13 +24,13 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
         return
         [
             .. (response.Data ?? [])
-                .Select(app => app.Data)
-                .OfType<SubscribedAppDataPayload>()
+                .Where(app => app.Data is not null)
                 .Select(app => new SubscribedApp
                 {
-                    Id = app.Id,
-                    Name = app.Name,
-                    Link = app.Link,
+                    Id = app.Data!.Id,
+                    Name = app.Data.Name,
+                    Link = app.Data.Link,
+                    OverrideCallbackUrl = FlowMapping.ParseUri(app.OverrideCallbackUri),
                 }),
         ];
     }
@@ -40,6 +41,26 @@ internal sealed class WhatsAppAccountApi(GraphApiClient client, string tenant) :
                     .ConfigureAwait(false),
                 cancellationToken)
             .ConfigureAwait(false);
+
+    public async Task SubscribeAsync(
+        Uri callbackUrl,
+        string verifyToken,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = WebhookOverridePayload.Create(callbackUrl, verifyToken);
+        var request = await RequestAsync(HttpMethod.Post, "subscribed_apps", "account.subscribe", cancellationToken)
+            .ConfigureAwait(false);
+
+        await client.SendAsync(
+                request with
+                {
+                    Content = GraphContent.Json(
+                        payload,
+                        WhatsAppJsonContext.Default.WebhookOverridePayload),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     public async Task UnsubscribeAsync(CancellationToken cancellationToken = default) =>
         await client.SendAsync(

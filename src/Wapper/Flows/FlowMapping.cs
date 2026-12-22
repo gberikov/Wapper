@@ -112,7 +112,7 @@ internal static class FlowMapping
         _ => MessagingAvailability.Unknown,
     };
 
-    private static Uri? ParseUri(string? value) =>
+    internal static Uri? ParseUri(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri : null;
 
     private static DateTimeOffset? ParseTimestamp(string? value) =>

@@ -235,6 +235,59 @@ public class PhoneNumbersApiTests
         Assert.Empty(handler.Requests);
     }
 
+    [Fact]
+    public async Task A_number_s_own_callback_url_is_written_under_webhook_configuration()
+    {
+        var (numbers, handler) = Create(Ok);
+        var ct = TestContext.Current.CancellationToken;
+
+        await numbers.SetWebhookOverrideAsync(
+            new Uri("https://acme.example/whatsapp"),
+            "verify-me",
+            cancellationToken: ct);
+        await numbers.RemoveWebhookOverrideAsync("999888777", ct);
+
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/106540352242922",
+            handler.Requests[0].RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            """{"webhook_configuration":{"override_callback_uri":"https://acme.example/whatsapp","verify_token":"verify-me"}}""",
+            handler.Bodies[0]);
+        // Removed by an empty address. Leaving the property out would change nothing.
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/999888777",
+            handler.Requests[1].RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            """{"webhook_configuration":{"override_callback_uri":""}}""",
+            handler.Bodies[1]);
+    }
+
+    [Theory]
+    [InlineData("""
+        {"webhook_configuration":{"phone_number":"https://p.example/","whatsapp_business_account":"https://w.example/",
+          "application":"https://a.example/"},"id":"1"}
+        """, "https://p.example/", "https://w.example/", "https://a.example/")]
+    [InlineData("""
+        {"webhook_configuration":{"application":"https://a.example/"},"id":"1"}
+        """, null, null, "https://a.example/")]
+    [InlineData("""{"id":"1"}""", null, null, null)]
+    public async Task Where_a_number_s_webhooks_go_is_read_at_every_level(
+        string response,
+        string? number,
+        string? account,
+        string? app)
+    {
+        var (numbers, handler) = Create(response);
+
+        var callbacks = await numbers.GetWebhookCallbacksAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("?fields=webhook_configuration", Assert.Single(handler.Requests).RequestUri!.Query);
+        Assert.Equal(number, callbacks.PhoneNumber?.AbsoluteUri);
+        Assert.Equal(account, callbacks.BusinessAccount?.AbsoluteUri);
+        Assert.Equal(app, callbacks.Application?.AbsoluteUri);
+    }
+
     private static (IPhoneNumbersApi Numbers, StubHttpMessageHandler Handler) Create(
         string response,
         WhatsAppCredentials? credentials = null)

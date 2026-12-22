@@ -13,6 +13,12 @@ public sealed record SubscribedApp
 
     /// <summary>Where to find it.</summary>
     public string? Link { get; init; }
+
+    /// <summary>
+    /// Where this account's webhooks go instead of the app's own callback URL, or
+    /// <see langword="null"/> when they go there.
+    /// </summary>
+    public Uri? OverrideCallbackUrl { get; init; }
 }
 
 /// <summary>
@@ -41,9 +47,38 @@ public interface IWhatsAppAccountApi
     /// </summary>
     /// <remarks>
     /// There is nothing to pass: Meta subscribes whichever app the token belongs to. Calling
-    /// it again when already subscribed is harmless.
+    /// it again when already subscribed is safe unless the account has a callback URL of its
+    /// own: Meta removes it, and the webhooks go back to the app's. That is also the only way
+    /// to remove it. <see cref="SubscribedApp.OverrideCallbackUrl"/> says whether there is one.
     /// </remarks>
     Task SubscribeAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Subscribes the app and sends this account's webhooks to a callback URL of its own.
+    /// </summary>
+    /// <param name="callbackUrl">An <c>https</c> address of at most 200 characters.</param>
+    /// <param name="verifyToken">
+    /// What the endpoint there expects in the subscription handshake, which for this library's
+    /// is <c>WhatsAppOptions.WebhookVerifyToken</c>.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// <para>
+    /// Meta checks the address with that handshake while the call runs, so the endpoint has to
+    /// be up already. Subscribe the app first with
+    /// <see cref="SubscribeAsync(CancellationToken)"/> if it is not, and call that again to
+    /// remove the address.
+    /// </para>
+    /// <para>
+    /// Messages, statuses and calls follow it. Template and account events do not: Meta always
+    /// sends those to the app's own URL. A phone number with a URL of its own,
+    /// <c>PhoneNumbers.SetWebhookOverrideAsync</c>, wins over the account's.
+    /// </para>
+    /// </remarks>
+    Task SubscribeAsync(
+        Uri callbackUrl,
+        string verifyToken,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Stops this account's webhooks reaching the app.</summary>
     Task UnsubscribeAsync(CancellationToken cancellationToken = default);

@@ -53,6 +53,9 @@ namespace Wapper.Internal;
 [JsonSerializable(typeof(SubscribedAppListResponse))]
 [JsonSerializable(typeof(MarketingMessagesSettingsPayload))]
 [JsonSerializable(typeof(BusinessEncryptionResponse))]
+[JsonSerializable(typeof(WebhookOverridePayload))]
+[JsonSerializable(typeof(PhoneNumberWebhookOverridePayload))]
+[JsonSerializable(typeof(WebhookCallbacksResponse))]
 [JsonSerializable(typeof(SuccessResponse))]
 [JsonSerializable(typeof(Dictionary<string, List<BusinessUseCaseUsage>>), TypeInfoPropertyName = "DictionaryStringListBusinessUseCaseUsage")]
 // What a raw call reads its response as when the caller brought no type of its own. The

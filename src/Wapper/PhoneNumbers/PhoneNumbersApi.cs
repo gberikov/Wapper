@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Wapper.Flows;
 using Wapper.Internal;
 
 namespace Wapper.PhoneNumbers;
@@ -280,6 +281,82 @@ internal sealed class PhoneNumbersApi(GraphApiClient client, string tenant) : IP
                     // Form data rather than JSON, which is how Meta documents this one — and
                     // the key is PEM, so its newlines have to survive the encoding.
                     Content = GraphContent.Form(("business_public_key", publicKey)),
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<WebhookCallbacks> GetWebhookCallbacksAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        var response = await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Get,
+                    Path = $"{Target(phoneNumberId, credentials)}?fields=webhook_configuration",
+                    Kind = GraphCallKind.Management,
+                    Operation = "phone_numbers.get_webhook_callbacks",
+                },
+                WhatsAppJsonContext.Default.WebhookCallbacksResponse,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return new WebhookCallbacks
+        {
+            PhoneNumber = FlowMapping.ParseUri(response.WebhookConfiguration?.PhoneNumber),
+            BusinessAccount = FlowMapping.ParseUri(response.WebhookConfiguration?.BusinessAccount),
+            Application = FlowMapping.ParseUri(response.WebhookConfiguration?.Application),
+        };
+    }
+
+    public Task SetWebhookOverrideAsync(
+        Uri callbackUrl,
+        string verifyToken,
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default) =>
+        WriteWebhookOverrideAsync(
+            WebhookOverridePayload.Create(callbackUrl, verifyToken),
+            "phone_numbers.set_webhook_override",
+            phoneNumberId,
+            cancellationToken);
+
+    public Task RemoveWebhookOverrideAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default) =>
+        WriteWebhookOverrideAsync(
+            // An empty address is how Meta documents removing it.
+            new WebhookOverridePayload { OverrideCallbackUri = string.Empty },
+            "phone_numbers.remove_webhook_override",
+            phoneNumberId,
+            cancellationToken);
+
+    private async Task WriteWebhookOverrideAsync(
+        WebhookOverridePayload payload,
+        string operation,
+        string? phoneNumberId,
+        CancellationToken cancellationToken)
+    {
+        var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Post,
+                    Path = Target(phoneNumberId, credentials),
+                    Kind = GraphCallKind.Management,
+                    Operation = operation,
+                    Content = GraphContent.Json(
+                        new PhoneNumberWebhookOverridePayload { WebhookConfiguration = payload },
+                        WhatsAppJsonContext.Default.PhoneNumberWebhookOverridePayload),
                 },
                 cancellationToken)
             .ConfigureAwait(false);

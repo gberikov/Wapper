@@ -14,6 +14,9 @@ internal sealed class SubscribedAppPayload
     /// <summary>The app is one field deeper than the array it arrives in.</summary>
     [JsonPropertyName("whatsapp_business_api_data")]
     public SubscribedAppDataPayload? Data { get; set; }
+
+    [JsonPropertyName("override_callback_uri")]
+    public string? OverrideCallbackUri { get; set; }
 }
 
 internal sealed class SubscribedAppDataPayload
