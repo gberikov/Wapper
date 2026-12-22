@@ -207,7 +207,8 @@ No change for a caller. **Breaking** for an implementer: `IMessagesApi` gets fiv
 - Commerce settings: the query with one value and with both, neither refused, another number's
   id, an empty `data`.
 - One send to a business-scoped user id, to show the new methods share the common path.
-- The new payloads go through `WhatsAppJsonContext`, so the AOT job in CI covers them.
+- The AOT smoke test in CI sends a carousel, the deepest of the new payloads, and reads the
+  commerce settings.
 
 ## Documentation
 

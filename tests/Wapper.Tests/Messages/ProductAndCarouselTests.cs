@@ -175,6 +175,11 @@ public class ProductAndCarouselTests
         { "title of button 1", () => Cards(Replies("a", Text(21)), Replies("b")).ToPayload() },
         { "id of button 1", () => Cards(Replies(Text(257)), Replies("b")).ToPayload() },
         { "id of button 1", () => Cards(Replies(""), Replies("b")).ToPayload() },
+        { "title of button 1 of card 2", () => Cards(Replies("a"), Replies("b", "")).ToPayload() },
+        { "title of button 1 of card 2", () => Cards(Replies("a"), Replies("b", " ")).ToPayload() },
+        { "line breaks", () => Cards(Link(), Link() with { Body = "a\rb\rc\rd" }).ToPayload() },
+        { "link of card 2", () => Cards(Link(), Link() with { Url = Relative }).ToPayload() },
+        { "link of", () => new CallToActionMessage { Body = "b", ButtonText = "t", Url = Relative }.ToPayload() },
 
         // Half a link, neither, both, and cards that do not match.
         { "one of the two", () => Cards(Link() with { Url = null }, Link()).ToPayload() },
@@ -208,10 +213,12 @@ public class ProductAndCarouselTests
         new CatalogMessage { Body = Text(1024), Footer = Text(60) }.ToPayload();
         Products([.. Enumerable.Repeat("1", 10)]).ToPayload();
 
-        var link = Link() with { Body = Text(156) + "\na\nb", ButtonText = Text(20) };
+        var link = Link() with { Body = Text(154) + "\r\na\r\nb", ButtonText = Text(20) };
         (Cards([.. Enumerable.Repeat(link, 10)]) with { Body = Text(1024) }).ToPayload();
         Cards(Replies(Text(256), Text(20)), Replies("b")).ToPayload();
     }
+
+    private static readonly Uri Relative = new("products/123", UriKind.Relative);
 
     private static string Text(int length) => new('x', length);
 

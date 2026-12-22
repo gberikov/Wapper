@@ -258,7 +258,7 @@ internal static class MessageMapping
                 Parameters = new InteractiveParametersPayload
                 {
                     DisplayText = message.ButtonText,
-                    Url = message.Url.AbsoluteUri,
+                    Url = Link(message.Url, "The link of a call-to-action button"),
                 },
             },
         };
@@ -509,7 +509,7 @@ internal static class MessageMapping
                     Parameters = new InteractiveParametersPayload
                     {
                         DisplayText = card.ButtonText,
-                        Url = card.Url.AbsoluteUri,
+                        Url = Link(card.Url, $"The link of card {i + 1}"),
                     },
                 },
         })]);
@@ -539,7 +539,7 @@ internal static class MessageMapping
         Limit(card.Body, MaxCardBodyLength, $"The body of {where}");
         Limit(card.ButtonText, MaxButtonTitleLength, $"The label on the button of {where}");
 
-        if (card.Body?.Count(c => c == '\n') > MaxCardLineBreaks)
+        if (card.Body?.ReplaceLineEndings("\n").Count(c => c == '\n') > MaxCardLineBreaks)
         {
             throw new ArgumentException(
                 $"The body of {where} has more than {MaxCardLineBreaks} line breaks.",
@@ -552,6 +552,7 @@ internal static class MessageMapping
 
             Required(button.Id, $"The id of button {b + 1} of {where}");
             Limit(button.Id, MaxButtonIdLength, $"The id of button {b + 1} of {where}");
+            Required(button.Title, $"The title of button {b + 1} of {where}");
             Limit(button.Title, MaxButtonTitleLength, $"The title of button {b + 1} of {where}");
         }
     }
@@ -738,6 +739,10 @@ internal static class MessageMapping
                 paramName);
         }
     }
+
+    private static string Link(Uri url, string what) => url.IsAbsoluteUri
+        ? url.AbsoluteUri
+        : throw new ArgumentException($"{what} is an absolute address, and '{url}' is not.", MessageParameter);
 
     private static void Required(string? value, string what)
     {
