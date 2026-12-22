@@ -2,6 +2,38 @@ using System.Text.Json.Serialization;
 
 namespace Wapper.Internal;
 
+/// <summary>Wire shape of a business account.</summary>
+internal sealed class WhatsAppAccountPayload
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+
+    /// <summary>Spelled as one word, which the naming policy would not produce.</summary>
+    [JsonPropertyName("timezone_id")]
+    public string? TimeZoneId { get; set; }
+
+    [JsonPropertyName("message_template_namespace")]
+    public string? MessageTemplateNamespace { get; set; }
+
+    [JsonPropertyName("account_review_status")]
+    public string? AccountReviewStatus { get; set; }
+
+    [JsonPropertyName("business_verification_status")]
+    public string? BusinessVerificationStatus { get; set; }
+
+    [JsonPropertyName("country")]
+    public string? Country { get; set; }
+
+    [JsonPropertyName("ownership_type")]
+    public string? OwnershipType { get; set; }
+
+    [JsonPropertyName("primary_business_location")]
+    public string? PrimaryBusinessLocation { get; set; }
+}
+
 /// <summary>Wire shape of the apps subscribed to an account's webhooks.</summary>
 internal sealed class SubscribedAppListResponse
 {

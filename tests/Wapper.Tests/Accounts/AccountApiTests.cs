@@ -41,6 +41,57 @@ public class AccountApiTests
     }
 
     [Fact]
+    public async Task Every_field_of_the_account_is_asked_for_and_read()
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """
+            {"id":"102290129340398","name":"Lucky Shrub","timezone_id":"1","message_template_namespace":"ns_1",
+             "account_review_status":"APPROVED","business_verification_status":"PENDING_NEED_MORE_INFO",
+             "country":"KZ","ownership_type":"ON_BEHALF_OF","primary_business_location":"KZ"}
+            """);
+
+        var account = await CreateAccount(handler).GetAsync(TestContext.Current.CancellationToken);
+
+        // Graph answers a bare read with little more than the id.
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/102290129340398?fields=id,name,timezone_id," +
+            "message_template_namespace,account_review_status,business_verification_status," +
+            "country,ownership_type,primary_business_location",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            new WhatsAppAccount
+            {
+                Id = "102290129340398",
+                Name = "Lucky Shrub",
+                TimeZoneId = "1",
+                MessageTemplateNamespace = "ns_1",
+                ReviewStatus = AccountReviewStatus.Approved,
+                RawReviewStatus = "APPROVED",
+                BusinessVerificationStatus = BusinessVerificationStatus.PendingNeedMoreInfo,
+                RawBusinessVerificationStatus = "PENDING_NEED_MORE_INFO",
+                Country = "KZ",
+                OwnershipType = AccountOwnershipType.OnBehalfOf,
+                RawOwnershipType = "ON_BEHALF_OF",
+                PrimaryBusinessLocation = "KZ",
+            },
+            account);
+    }
+
+    [Fact]
+    public async Task An_account_status_this_library_does_not_know_keeps_what_Meta_wrote()
+    {
+        var handler = StubHttpMessageHandler.Returning(
+            HttpStatusCode.OK,
+            """{"id":"1","account_review_status":"SOMETHING_NEW"}""");
+
+        var account = await CreateAccount(handler).GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(AccountReviewStatus.Unknown, account.ReviewStatus);
+        Assert.Equal("SOMETHING_NEW", account.RawReviewStatus);
+        Assert.Equal(BusinessVerificationStatus.Unknown, account.BusinessVerificationStatus);
+        Assert.Null(account.RawBusinessVerificationStatus);
+    }
+
+    [Fact]
     public async Task Unsubscribing_deletes_the_same_edge()
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, Ok);

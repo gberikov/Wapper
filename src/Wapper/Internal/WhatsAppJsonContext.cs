@@ -51,6 +51,7 @@ namespace Wapper.Internal;
 [JsonSerializable(typeof(SendMessageResponse))]
 [JsonSerializable(typeof(MediaIdResponse))]
 [JsonSerializable(typeof(MediaInfoResponse))]
+[JsonSerializable(typeof(WhatsAppAccountPayload))]
 [JsonSerializable(typeof(SubscribedAppListResponse))]
 [JsonSerializable(typeof(MarketingMessagesSettingsPayload))]
 [JsonSerializable(typeof(BusinessEncryptionResponse))]

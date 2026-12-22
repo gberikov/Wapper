@@ -38,6 +38,13 @@ public sealed record SubscribedApp
 /// </remarks>
 public interface IWhatsAppAccountApi
 {
+    /// <summary>Reads the account: its name, reviews, owner and country.</summary>
+    /// <remarks>
+    /// The billing fields are not among them. A token that may not read a field fails the
+    /// whole call, so ask for those through <c>Raw</c>.
+    /// </remarks>
+    Task<WhatsAppAccount> GetAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Lists the apps receiving this account's webhooks.</summary>
     Task<IReadOnlyList<SubscribedApp>> GetSubscribedAppsAsync(
         CancellationToken cancellationToken = default);
