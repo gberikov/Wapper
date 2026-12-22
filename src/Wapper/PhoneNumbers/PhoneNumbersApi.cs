@@ -460,8 +460,10 @@ internal sealed class PhoneNumbersApi(GraphApiClient client, string tenant) : IP
         _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
     };
 
+    // Only a number left out means the tenant's own. A blank one is an id lost on the way here,
+    // and is refused.
     private static string Target(string? phoneNumberId, WhatsAppCredentials credentials) =>
-        string.IsNullOrWhiteSpace(phoneNumberId)
+        phoneNumberId is null
             ? credentials.PhoneNumberId
             : GraphApiClient.PathSegment(phoneNumberId);
 

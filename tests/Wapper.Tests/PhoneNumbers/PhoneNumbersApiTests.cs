@@ -366,6 +366,22 @@ public class PhoneNumbersApiTests
         Assert.Equal(query, request.RequestUri.Query);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task A_blank_number_is_not_taken_for_the_tenant_s_own(string phoneNumberId)
+    {
+        var (numbers, handler) = Create(Ok);
+        var ct = TestContext.Current.CancellationToken;
+
+        // An id lost on the way here must not hide the tenant's catalog or take it offline.
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            numbers.UpdateCommerceSettingsAsync(catalogVisible: false, phoneNumberId: phoneNumberId, cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => numbers.DeregisterAsync(phoneNumberId, ct));
+
+        Assert.Empty(handler.Requests);
+    }
+
     [Fact]
     public async Task Changing_no_commerce_setting_is_refused()
     {

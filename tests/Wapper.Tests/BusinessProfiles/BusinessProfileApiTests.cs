@@ -50,6 +50,17 @@ public class BusinessProfileApiTests
     }
 
     [Fact]
+    public async Task A_blank_number_is_not_taken_for_the_tenant_s_own()
+    {
+        var (profiles, handler) = Create(Profile);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            profiles.GetAsync(" ", TestContext.Current.CancellationToken));
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public async Task The_profile_is_read_out_of_the_one_element_array_it_arrives_in()
     {
         var (profiles, _) = Create(Profile);
