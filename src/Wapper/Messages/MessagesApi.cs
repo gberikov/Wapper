@@ -83,7 +83,15 @@ internal sealed partial class MessagesApi(GraphApiClient client, string tenant) 
         MediaSource media,
         string? replyToMessageId = null,
         string? callbackData = null,
-        bool voice = false,
+        CancellationToken cancellationToken = default) =>
+        SendAudioAsync(to, media, voice: false, replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendAudioAsync(
+        string to,
+        MediaSource media,
+        bool voice,
+        string? replyToMessageId = null,
+        string? callbackData = null,
         CancellationToken cancellationToken = default) =>
         SendAsync(
             to,

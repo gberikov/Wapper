@@ -16,7 +16,7 @@ from two external code reviews.
   leaves the button out.
 - **File names on documents in headers**: `fileName` on `TemplateParameter.FromDocument` and
   `InteractiveHeader.FromDocument`.
-- **Voice messages**: `voice` on `SendAudioAsync`.
+- **Voice messages**: an overload of `SendAudioAsync` that takes `voice`.
 - **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
   customer who has a username, and their messages, statuses and marketing opt-outs used to
   arrive as `UnknownEvent`. They are now the typed events they should be:
@@ -32,9 +32,10 @@ from two external code reviews.
 
 ### Changed
 
-- **`SendAudioAsync` takes `voice` before the cancellation token.** A call passing the token by
-  position has to name it, and an implementer of `IMessagesApi` has to add the parameter. An
-  assembly that calls `SendAudioAsync` or either `FromDocument` has to be recompiled.
+- **`IMessagesApi` has one more method**, the `SendAudioAsync` overload, which an implementer of
+  the interface has to add.
+- **An assembly that calls `TemplateParameter.FromDocument` or `InteractiveHeader.FromDocument`
+  has to be recompiled**, for the new parameter. Its source does not change.
 - **A Flow button reads as `TemplateButtonKind.Flow`** rather than `Unknown`, and no longer
   blocks an edit of its template.
 - **`IncomingMessage.From`, `MessageStatusChanged.RecipientId` and

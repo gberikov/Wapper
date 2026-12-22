@@ -152,9 +152,14 @@ public class MessagesApiTests
         await plain.SendAudioAsync(
             "79000000001",
             MediaSource.FromId("media-1"),
-            cancellationToken: TestContext.Current.CancellationToken);
+            "wamid.INCOMING",
+            "order-7",
+            TestContext.Current.CancellationToken);
 
-        Assert.False(Body(plainHandler).GetProperty("audio").TryGetProperty("voice", out _));
+        var plainBody = Body(plainHandler);
+        Assert.False(plainBody.GetProperty("audio").TryGetProperty("voice", out _));
+        Assert.Equal("wamid.INCOMING", plainBody.GetProperty("context").GetProperty("message_id").GetString());
+        Assert.Equal("order-7", plainBody.GetProperty("biz_opaque_callback_data").GetString());
 
         var (voice, voiceHandler) = Create();
         await voice.SendAudioAsync(

@@ -68,23 +68,31 @@ public interface IMessagesApi
         CancellationToken cancellationToken = default);
 
     /// <summary>Sends audio.</summary>
-    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
-    /// <param name="media">The file.</param>
-    /// <param name="replyToMessageId">A message to quote.</param>
-    /// <param name="callbackData">Echoed back on this message's delivery statuses.</param>
-    /// <param name="voice">
-    /// Whether to send it as a voice message, which downloads by itself, shows the business's
-    /// picture and can be transcribed. The file has to be mono Ogg with the Opus codec; above
-    /// 512 KB WhatsApp shows a download icon instead of the play one.
-    /// </param>
-    /// <param name="cancellationToken">Cancels the send.</param>
     /// <remarks>WhatsApp shows audio without a caption, so there is nowhere to put one.</remarks>
     Task<SentMessage> SendAudioAsync(
         string to,
         MediaSource media,
         string? replyToMessageId = null,
         string? callbackData = null,
-        bool voice = false,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends audio, as a voice message or as a file.</summary>
+    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
+    /// <param name="media">The file.</param>
+    /// <param name="voice">
+    /// Whether to send it as a voice message, which downloads by itself, shows the business's
+    /// picture and can be transcribed. The file has to be mono Ogg with the Opus codec; above
+    /// 512 KB WhatsApp shows a download icon instead of the play one.
+    /// </param>
+    /// <param name="replyToMessageId">A message to quote.</param>
+    /// <param name="callbackData">Echoed back on this message's delivery statuses.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    Task<SentMessage> SendAudioAsync(
+        string to,
+        MediaSource media,
+        bool voice,
+        string? replyToMessageId = null,
+        string? callbackData = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Sends a document.</summary>

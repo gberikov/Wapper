@@ -143,10 +143,14 @@ are easy to confuse.
 ## 4. Voice messages
 
 ```csharp
+// beside the existing method, which does not change
 Task<SentMessage> SendAudioAsync(
-    string to, MediaSource media, string? replyToMessageId = null, string? callbackData = null,
-    bool voice = false, CancellationToken cancellationToken = default);
+    string to, MediaSource media, bool voice, string? replyToMessageId = null,
+    string? callbackData = null, CancellationToken cancellationToken = default);
 ```
+
+An overload rather than a parameter: a parameter would break calls that pass the cancellation
+token by position, and every assembly already compiled against the method.
 
 `voice: true` sends `"voice": true`; otherwise the field is left out, so existing sends do not
 change. The comment states Meta's requirements: Ogg with Opus, mono, and 512 KB or less for the
@@ -156,10 +160,9 @@ play icon.
 
 For the changelog:
 
-- `SendAudioAsync`: a call passing the cancellation token by position no longer compiles; name
-  the argument. An implementer of `IMessagesApi` has to add the parameter.
-- `SendAudioAsync` and both `FromDocument` methods: an assembly compiled against the previous
-  version has to be rebuilt.
+- An implementer of `IMessagesApi` has to add the `SendAudioAsync` overload.
+- Both `FromDocument` methods: an assembly compiled against the previous version has to be
+  rebuilt.
 - A FLOW button now reads as `TemplateButtonKind.Flow` instead of `Unknown`.
 
 ## Tests
@@ -189,7 +192,7 @@ tests first, except where it only adds a property.
    - `MessageMapping.cs`: pass it to the existing `MediaSource.ToPayload(caption, fileName)`.
    - Tests in `MessagesApiTests`.
 3. `feat(messages): voice messages`
-   - `IMessagesApi.cs`, `MessagesApi.cs`: the `voice` parameter.
+   - `IMessagesApi.cs`, `MessagesApi.cs`: the overload with `voice`.
    - `MessagePayloads.cs`: `MediaPayload.Voice`, a `bool?` left out when null.
    - Tests in `MessagesApiTests`.
 4. `feat(templates): create and read flow buttons`
