@@ -1,4 +1,5 @@
 using Wapper.Internal;
+using Wapper.Messages;
 using Wapper.Webhooks;
 
 namespace Wapper.Templates;
@@ -388,6 +389,7 @@ internal static class TemplateMapping
             Text = button.Text,
         },
         TemplateButtonKind.OneTimePassword => OtpToPayload(button),
+        TemplateButtonKind.Flow => FlowToPayload(button),
         _ => throw new ArgumentException(
             $"'{button.Kind}' is not a button the Cloud API accepts.",
             nameof(button)),
@@ -427,6 +429,53 @@ internal static class TemplateMapping
             ZeroTapTermsAccepted = otp.ZeroTapTermsAccepted,
         };
     }
+
+    private static TemplateButtonDefinitionPayload FlowToPayload(TemplateButton button)
+    {
+        var flow = button.Flow ?? throw new ArgumentException(
+            "A Flow button has to say which Flow it opens. Build one with " +
+            $"{nameof(TemplateButton)}.{nameof(TemplateButton.FlowById)}, " +
+            $"{nameof(TemplateButton.FlowByName)} or {nameof(TemplateButton.FlowFromJson)}.",
+            nameof(button));
+
+        return new TemplateButtonDefinitionPayload
+        {
+            Type = "FLOW",
+            Text = button.Text,
+            // Meta takes exactly one of the three.
+            FlowId = flow.Id,
+            FlowName = flow.Id is null ? flow.Name : null,
+            FlowJson = flow.Id is null && flow.Name is null ? flow.Json : null,
+            FlowAction = flow.Action switch
+            {
+                FlowAction.Navigate => "navigate",
+                FlowAction.DataExchange => "data_exchange",
+                null when flow.RawAction is null => null,
+                // Left out, it would turn into Meta's default without anyone asking for that.
+                _ => throw new ArgumentException(
+                    $"'{flow.RawAction ?? flow.Action.ToString()}' is not a Flow action this " +
+                    "library can write back.",
+                    nameof(button)),
+            },
+            NavigateScreen = flow.Screen,
+        };
+    }
+
+    private static TemplateFlow ToFlow(TemplateButtonDefinitionPayload payload) => new()
+    {
+        Id = payload.FlowId,
+        Name = payload.FlowName,
+        Json = payload.FlowJson,
+        // Upper case in one of Meta's references and lower case in the other.
+        Action = payload.FlowAction?.ToUpperInvariant() switch
+        {
+            "NAVIGATE" => FlowAction.Navigate,
+            "DATA_EXCHANGE" => FlowAction.DataExchange,
+            _ => null,
+        },
+        RawAction = payload.FlowAction,
+        Screen = payload.NavigateScreen,
+    };
 
     private static TemplateOneTimePassword ToOtp(TemplateButtonDefinitionPayload payload)
     {
@@ -486,6 +535,11 @@ internal static class TemplateMapping
             {
                 Text = payload.Text,
                 OneTimePassword = ToOtp(payload),
+            },
+            "FLOW" => new TemplateButton(TemplateButtonKind.Flow)
+            {
+                Text = payload.Text,
+                Flow = ToFlow(payload),
             },
             _ => TemplateButton.FromUnknown(payload.Type, payload.Text),
         };

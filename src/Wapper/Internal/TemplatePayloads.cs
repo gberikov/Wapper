@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -187,6 +188,53 @@ internal sealed class TemplateButtonDefinitionPayload
 
     [JsonPropertyName("zero_tap_terms_accepted")]
     public bool? ZeroTapTermsAccepted { get; set; }
+
+    // Flow buttons.
+
+    [JsonPropertyName("flow_id")]
+    [JsonConverter(typeof(StringOrNumberConverter))]
+    public string? FlowId { get; set; }
+
+    [JsonPropertyName("flow_name")]
+    public string? FlowName { get; set; }
+
+    [JsonPropertyName("flow_json")]
+    public string? FlowJson { get; set; }
+
+    [JsonPropertyName("flow_action")]
+    public string? FlowAction { get; set; }
+
+    [JsonPropertyName("navigate_screen")]
+    public string? NavigateScreen { get; set; }
+}
+
+/// <summary>Reads an identifier Meta documents both as a string and as a number.</summary>
+/// <remarks>
+/// A plain string property would throw on the number, and take the whole listing with it.
+/// </remarks>
+internal sealed class StringOrNumberConverter : JsonConverter<string>
+{
+    public override string? Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.String:
+                return reader.GetString();
+
+            case JsonTokenType.Number when reader.TryGetInt64(out var number):
+                return number.ToString(CultureInfo.InvariantCulture);
+
+            default:
+                reader.Skip();
+                return null;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
 }
 
 internal sealed class TemplateApplicationPayload
