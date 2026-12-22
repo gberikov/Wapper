@@ -110,6 +110,32 @@ Three things worth knowing about the multi-tenant shape:
 If you would rather have one shape whatever the number of tenants, a single entry under
 `Tenants` works exactly as well — it just costs naming the tenant on every call.
 
+### One number, several Messaging accounts
+
+Meta has split the WhatsApp Business Account in two: a WhatsApp account that holds the phone
+number, and a Messaging account that holds templates, billing and webhook subscriptions and
+keeps the old account id. One number can belong to several Messaging accounts. When your access
+token reaches more than one of them, say which one pays:
+
+```jsonc
+{
+  "WhatsApp": {
+    "PhoneNumberId": "106540352242922",
+    "Tenants": {
+      "retail": { "WhatsAppBusinessAccountId": "102290129340398", "MessagingAccountId": "102290129340398" },
+      "wholesale": { "WhatsAppBusinessAccountId": "102290129340777", "MessagingAccountId": "102290129340777" }
+    }
+  }
+}
+```
+
+It goes with every message sent through `/messages`. Without it Meta may bill the wrong account
+or refuse the message, and from 2027 its newest API version requires it in this case. An
+application whose token reaches one account has nothing to set, and its requests do not change.
+
+The Marketing Messages API documents no such choice, so `SendMarketingTemplateAsync` does not
+send it. A request through [`Raw`](raw.md) carries only what you put in its body.
+
 ### Naming the section, even the conventional one
 
 `AddWhatsApp()` finds the tenants when they are asked for, which is enough for most hosts and
@@ -181,6 +207,7 @@ needed to send.
 | `AccessToken` | — | The bearer token. |
 | `PhoneNumberId` | — | The business phone number messages are sent from. |
 | `WhatsAppBusinessAccountId` | — | Templates, phone numbers, Flows, analytics and subscriptions. |
+| `MessagingAccountId` | — | Which Messaging account pays for the messages, when the token reaches several on one number. See [below](#one-number-several-messaging-accounts). |
 | `AppId` | — | Uploading a business profile picture or a template header sample. Also keys the app-level rate limit, so several tenants on one app back off together. |
 | `AppSecret` | — | Verifying webhook signatures. Deliveries are refused without it. |
 | `WebhookVerifyToken` | — | Answering the subscription handshake. |

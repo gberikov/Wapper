@@ -14,6 +14,23 @@ if (number.Status is not PhoneNumberStatus.Connected)
 Worth doing at startup. A number that is `Flagged`, `RateLimited` or `Restricted` fails every
 send with an error that reads like a transient one, and no amount of retrying will help.
 
+`GetHealthAsync` says why. The number is one of four things that can stop a send, along with the
+account, the business portfolio and the Meta app, and Meta explains each:
+
+```csharp
+var health = await whatsApp.PhoneNumbers.GetHealthAsync(cancellationToken: ct);
+
+foreach (var entity in health.Entities.Where(e => e.CanSendMessage != MessagingAvailability.Available))
+{
+    foreach (var error in entity.Errors)
+    {
+        logger.LogError("{Entity}: {Error} {Fix}", entity.EntityType, error.Description, error.PossibleSolution);
+    }
+}
+```
+
+A blocked thing has `Errors`; a limited one has its caveats in `AdditionalInfo`.
+
 Graph returns only a handful of fields by default and leaves out the ones worth reading a
 number for, so Wapper always asks for the full set — `status` and `throughput` included.
 

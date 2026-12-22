@@ -59,6 +59,13 @@ A customer who changes their number gets a new user id. That arrives as a `Syste
 and `user_changed_user_id` when it is not. Move the record when either arrives, or the next
 message is from a stranger.
 
+## Messages from a group
+
+A business that has created a group through Meta's Groups API gets the group's messages as the
+same events as private ones, with the group in `GroupId`. `From` is the participant who wrote,
+so answering it writes to them privately. A handler meant for private conversations only starts
+with `if (message.GroupId is not null) return;`.
+
 ## What arrives when Meta sends something new
 
 Meta adds message types, interactive reply types and webhook fields without warning. Nothing
@@ -282,6 +289,12 @@ public sealed class TenantsFromDatabase(IAccounts accounts) : IWhatsAppWebhookTe
 }
 ```
 
+**A number can belong to several tenants**, one per Messaging account, and then only the account
+tells them apart. The default match goes by the number first and lets the account decide between
+the tenants that have it, by `MessagingAccountId` or `WhatsAppBusinessAccountId`. A resolver of
+your own has to do the same once your tenants can share a number. In a handler,
+`BusinessAccountId` on the event is what says whose message it is.
+
 The secret itself comes from configuration when the tenant has an `AppSecret` there, and
 otherwise from `IWhatsAppCredentialsProvider` — the provider such a host already implements for
 sending. Return the secret of the tenant's Meta app alongside its token:
@@ -319,6 +332,8 @@ Three things this mode has to decide, and does:
 - **Once verified, the events are checked too.** The scan only picks a secret; it cannot
   mirror the parser exactly. So after parsing, every number and account the events name is
   resolved again, and a delivery naming a tenant on a different secret is refused with 403.
+  On a number several tenants share, an event passes when its number and account together name
+  a tenant that has both this number in its credentials and the secret just verified.
   Without that, a tenant holding its own app secret could sign a body the scan routes to
   itself while an event in it is attributed to another tenant. An identifier that matches no
   tenant — the portfolio on accepted terms — belongs to nobody here and is let through.
@@ -436,6 +451,25 @@ forget and impossible to debug, because the endpoint looks perfectly healthy wit
 ```csharp
 await whatsApp.Account.SubscribeAsync(ct);
 ```
+
+### Sending an account's webhooks somewhere else
+
+Meta delivers to the callback URL on the app unless the account, or the phone number, has one of
+its own. The number's wins over the account's:
+
+```csharp
+await whatsApp.Account.SubscribeAsync(new Uri("https://acme.example/whatsapp"), verifyToken, ct);
+await whatsApp.PhoneNumbers.SetWebhookOverrideAsync(new Uri("https://acme.example/whatsapp"), verifyToken, cancellationToken: ct);
+
+var callbacks = await whatsApp.PhoneNumbers.GetWebhookCallbacksAsync(cancellationToken: ct);
+```
+
+- The endpoint has to be up before the call: Meta performs the handshake while it runs, with the
+  `verifyToken` you pass.
+- **`SubscribeAsync()` with no URL removes the account's.** Do not call it on every start if you
+  set one. `GetSubscribedAppsAsync` shows it as `OverrideCallbackUrl`.
+- `PhoneNumbers.RemoveWebhookOverrideAsync` removes the number's.
+- Template and account events ignore both and always go to the app's own URL.
 
 Two settings are required to receive anything, both from the Meta app dashboard:
 

@@ -89,7 +89,8 @@ public interface IPhoneNumbersApi
     /// <remarks>
     /// The PIN is required to register the number and to delete it, and this is the only way
     /// to set a new one without knowing the old one. Two-step verification cannot be switched
-    /// off through the API.
+    /// off through the API. Meta is retiring the PIN for eligible numbers, which then have none
+    /// to set.
     /// </remarks>
     Task SetTwoStepPinAsync(
         string pin,
@@ -146,6 +147,7 @@ public interface IPhoneNumbersApi
     /// </summary>
     /// <param name="pin">
     /// The number's six-digit two-step verification PIN. If it has none yet, this sets it.
+    /// Meta is retiring the PIN for eligible numbers and still requires six digits here.
     /// </param>
     /// <param name="dataLocalizationRegion">
     /// Two-letter ISO 3166 country code to keep data at rest in — <c>DE</c>, <c>IN</c>,
