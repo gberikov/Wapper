@@ -31,6 +31,34 @@ Each event is handled in a service scope of its own. A scoped `DbContext` one ev
 left dirty — an insert refused by a unique index on a repeated delivery, say — is not the one
 the next event's handler saves through.
 
+## Customers without a phone number
+
+A customer who has adopted a WhatsApp username can write to you without their phone number
+ever appearing. What always appears is their **business-scoped user id** (BSUID), such as
+`US.13491208655302741918`, which is unique to the pair of that customer and your business
+portfolio.
+
+| Property | What it is |
+|---|---|
+| `From` | Who to answer: the phone number when Meta shared it, the user id when it did not. Pass it to any send as it is. |
+| `FromPhoneNumber` | The phone number, or `null`. The one to store in a phone number column. |
+| `FromUserId` | The user id, sent either way. **The one to recognise a customer by.** |
+| `FromParentUserId` | An id shared by several business portfolios, for a business Meta has enrolled in it. |
+| `Username` | For showing. The customer can change it. |
+
+`From` alone is not a stable key. Meta includes the number while you have been in touch with
+it in the last 30 days, or while it is in your contact book, so the same customer can arrive
+as a number one month and as a user id the next.
+
+`MessageStatusChanged.RecipientId` and `MarketingPreferenceChanged.WhatsAppId` follow the same
+rule, with the ids beside them in `RecipientUserId` and `UserId`. A `failed` status of a
+message sent to a phone number carries no user id; match it by `MessageId`.
+
+A customer who changes their number gets a new user id. That arrives as a `SystemMessage` with
+`PreviousUserId` and `NewUserId`: `Kind` is `user_changed_number` when the new number is shared,
+and `user_changed_user_id` when it is not. Move the record when either arrives, or the next
+message is from a stranger.
+
 ## What arrives when Meta sends something new
 
 Meta adds message types, interactive reply types and webhook fields without warning. Nothing
@@ -180,6 +208,9 @@ stop:
 ```csharp
 builder.Services.AddWhatsAppWebhookHandler<OptOuts, MarketingPreferenceChanged>();
 ```
+
+Record it against `UserId` as well as `WhatsAppId`: a customer who [hides their
+number](#customers-without-a-phone-number) opts out by user id alone.
 
 ## Trouble with the account itself
 

@@ -88,8 +88,30 @@ zero. Numbers are stored in E.164 with the leading `+`, and the Cloud API hands 
 the webhook without one, so the client strips the punctuation for you: `+`, spaces, hyphens,
 brackets and dots all come off, and `"+7 (700) 000-00-01"` and `"77000000001"` are the same
 recipient — including for the per-recipient rate limit, which would otherwise pace them as
-two. Anything that is not a number in disguise is refused with an `ArgumentException` before
-the call, rather than sent for Meta to answer with a bare `100`.
+two.
+
+A customer whose number WhatsApp withheld is addressed by their business-scoped user id
+instead, in the same argument and exactly as the webhook gave it:
+
+```csharp
+await whatsApp.Messages.SendTextAsync("US.13491208655302741918", "Your order is on its way.", cancellationToken: ct);
+```
+
+A parent user id, `US.ENT.11815799212886844830`, works the same way.
+[Customers without a phone number](webhooks.md#customers-without-a-phone-number) says where the
+ids come from. Three things to know:
+
+- A user id belongs to one business portfolio. A number owned by another portfolio cannot send
+  to it.
+- One-tap, zero-tap and copy-code authentication templates need the phone number. Sent to a
+  user id they fail with `131062`, `BusinessScopedUserIdNotSupported`.
+- The per-recipient rate limit is paced by what the message is addressed to, so a customer
+  written to under both their number and their user id is paced as two. Meta may still count
+  them as one and answer `131056`, which is retried as usual. Prefer the number when you have
+  it.
+
+Anything that is neither a number in disguise nor a user id is refused with an
+`ArgumentException` before the call, rather than sent for Meta to answer with a bare `100`.
 
 ## Marketing templates and the Marketing Messages API
 

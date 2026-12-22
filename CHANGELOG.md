@@ -5,16 +5,31 @@ and each released version is a bare tag on `master`.
 
 ## Unreleased
 
-Fixes from two external code reviews.
+Customers who hide their phone number behind a username, and fixes from two external code
+reviews.
 
 ### Added
 
+- **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
+  customer who has a username, and their messages, statuses and marketing opt-outs used to
+  arrive as `UnknownEvent`. They are now the typed events they should be:
+  - `IncomingMessage` gains `FromPhoneNumber`, `FromUserId`, `FromParentUserId` and `Username`;
+  - `MessageStatusChanged` gains `RecipientUserId` and `RecipientParentUserId`;
+  - `MarketingPreferenceChanged` gains `UserId` and `ParentUserId`;
+  - `SystemMessage` gains `NewUserId`, `PreviousUserId` and their parent counterparts, and the
+    `user_changed_user_id` notice is read.
+- **Every send takes a business-scoped user id** where it takes a phone number.
 - **`WhatsAppErrorCodes.BusinessManagementRateLimitReached` (`80008`)**, the code the Graph API
   documents for the hourly account limit. It is paced and retried as `80007` is; it used to be
   an unknown error that was neither.
 
 ### Changed
 
+- **`IncomingMessage.From`, `MessageStatusChanged.RecipientId` and
+  `MarketingPreferenceChanged.WhatsAppId` can hold a user id** such as
+  `US.13491208655302741918`, for a customer whose phone number Meta withheld. Answering
+  `message.From` works as it did. Code that stores `From` as a phone number should read
+  `FromPhoneNumber`, and code that uses it as a customer key should read `FromUserId`.
 - **A tenant that is not configured is refused instead of sending as the default number.** With
   `AddWhatsApp()` a mistyped `For("acmE2")` inherited the shared credentials, and the message
   went out as another business. It throws `WhatsAppConfigurationException`, as the overload

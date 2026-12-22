@@ -498,6 +498,71 @@ public class MessagesApiTests
                  && r.Scope.Key.Contains("79000000001", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("US.13491208655302741918", """{"input":"US.13491208655302741918","user_id":"US.13491208655302741918"}""")]
+    // A parent one: the response names nothing but the input.
+    [InlineData("US.ENT.11815799212886844830", """{"input":"US.ENT.11815799212886844830"}""")]
+    public async Task A_business_scoped_user_id_is_addressed_as_a_recipient_and_not_as_a_number(
+        string userId,
+        string contact)
+    {
+        var handler = StubHttpMessageHandler.Returning(
+            HttpStatusCode.OK,
+            $$"""{"messaging_product":"whatsapp","contacts":[{{contact}}],"messages":[{"id":"wamid.HBgL"}]}""");
+        var time = new FakeTimeProvider();
+        var limiter = new RecordingRateLimiter(new InMemoryRateLimiter(time));
+        var messages = new MessagesApi(
+            new GraphApiClient(
+                new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan },
+                new StubCredentialsProvider(Credentials),
+                limiter,
+                new StaticOptionsMonitor<WhatsAppOptions>(new WhatsAppOptions()),
+                time),
+            WhatsAppTenant.Default);
+
+        var sent = await messages.SendTextAsync(userId, "hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        var body = Body(handler);
+        Assert.Equal(userId, body.GetProperty("recipient").GetString());
+        Assert.Equal("individual", body.GetProperty("recipient_type").GetString());
+        Assert.False(body.TryGetProperty("to", out _));
+        Assert.Equal(userId, sent.RecipientId);
+
+        var pair = Assert.Single(limiter.Requested, r => r.Scope.Budget == RateLimitBudget.RecipientPair);
+        Assert.Equal(RateLimitScope.RecipientPair(Credentials.PhoneNumberId, userId), pair.Scope);
+        // It identifies a customer as well as their number does, so logs get as little of it.
+        Assert.DoesNotContain(userId, pair.Scope.RedactedKey, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_phone_number_is_not_sent_as_a_user_id()
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTextAsync("+79000000001", "hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("79000000001", Body(handler).GetProperty("to").GetString());
+        Assert.False(Body(handler).TryGetProperty("recipient", out _));
+    }
+
+    [Theory]
+    [InlineData("realsheenanelson")]
+    [InlineData("13491208655302741918.US")]
+    [InlineData("us.13491208655302741918")]
+    [InlineData("US.")]
+    [InlineData("US.ENT.")]
+    [InlineData("US.134 912")]
+    [InlineData("US.13491208655302741918\n")]
+    public async Task Something_that_is_neither_a_number_nor_a_user_id_is_refused_before_the_call(string to)
+    {
+        var (messages, handler) = Create();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            messages.SendTextAsync(to, "hello", cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Empty(handler.Requests);
+    }
+
     [Fact]
     public async Task A_template_can_fill_in_a_copy_code_button_and_a_map_header()
     {

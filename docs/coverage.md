@@ -12,6 +12,9 @@ and reports errors the same way and reads the response as a type of your own.
 
 ## Sending
 
+Every send takes a phone number or a business-scoped user id, parent ones included
+(`MessagesApiTests`).
+
 | Endpoint | Method | Variants | Limits and notes | Test |
 |---|---|---|---|---|
 | `POST /{phone}/messages` | `Messages.SendTextAsync` | body, preview URL, reply context | 4096 characters | `MessagesApiTests` |
@@ -45,8 +48,8 @@ and reports errors the same way and reads the response as a type of your own.
 
 | Field | Event | Variants read | Test |
 |---|---|---|---|
-| `messages` | `TextMessage`, `MediaMessage`, `LocationMessage`, `ContactsMessage`, `ReactionMessage`, `InteractiveReply`, `FlowReply`, `TemplateButtonReply`, `OrderMessage`, `WelcomeRequest`, `SystemMessage`, `UnsupportedMessage`, `UnknownMessage`, `MessageStatusChanged`, `WebhookError`, `MarketingLinkClicked` | context, forwarding, referral, referred product, identity change; statuses with pricing and conversation, `marketing_lite` and `marketing_lite_dynamic` included; `user_actions` link clicks; one unreadable item costs that item alone | `WebhookParserTests`, `WebhookCoverageTests`, `WebhookSilentLossTests` |
-| `user_preferences` | `MarketingPreferenceChanged` | array and flat forms | `WebhookCoverageTests` |
+| `messages` | `TextMessage`, `MediaMessage`, `LocationMessage`, `ContactsMessage`, `ReactionMessage`, `InteractiveReply`, `FlowReply`, `TemplateButtonReply`, `OrderMessage`, `WelcomeRequest`, `SystemMessage`, `UnsupportedMessage`, `UnknownMessage`, `MessageStatusChanged`, `WebhookError`, `MarketingLinkClicked` | context, forwarding, referral, referred product, identity change; statuses with pricing and conversation, `marketing_lite` and `marketing_lite_dynamic` included; `user_actions` link clicks; senders and recipients with a business-scoped user id and no phone number, usernames, changed user ids; one unreadable item costs that item alone | `WebhookParserTests`, `WebhookCoverageTests`, `WebhookSilentLossTests`, `BusinessScopedUserIdTests` |
+| `user_preferences` | `MarketingPreferenceChanged` | array and flat forms, with a phone number or a user id | `WebhookCoverageTests`, `BusinessScopedUserIdTests` |
 | `message_template_status_update` | `TemplateStatusChanged` | reason, rejection info, other info | `TemplateWebhookTests` |
 | `message_template_quality_update` | `TemplateQualityChanged` | | `TemplateWebhookTests` |
 | `template_category_update` | `TemplateCategoryChanged` | pending (with `correct_category` and the moment) and completed | `ManagementWebhookTests` |
@@ -72,11 +75,12 @@ order for the next release, not a promise.
 |---|---|---|
 | 1 | Product messages | Single-product, multi-product and catalog messages: typed sending with catalog and product ids. Managing the catalog itself is a Marketing API concern and not needed to send. |
 | 1 | Carousel and limited-time-offer templates | Creating, reading and sending them, and keeping their components intact through read and update. |
+| 2 | Usernames | Asking a customer for their number (the `REQUEST_CONTACT_INFO` template button and interactive message, and the `origin` of the contact that comes back), the contact book, managing the business's own username and its `business_username_updates` webhook field. |
 | 2 | QR codes and short links | `GET/POST/DELETE /{phone}/message_qrdls`. |
 | 2 | Conversational components | Welcome message, commands and ice-breakers on `/{phone}/conversational_automation`. |
 | 2 | Blocking users | `/{phone}/block_users`. Recent and still moving. |
 | 2 | Reading the WhatsApp Business Account | `GET /{waba}`: the two dozen fields beyond the three Marketing Messages API ones, most about billing. |
-| 3 | Marketing Messages API extras | Max price (`optimization_spec`, the per-message multiplier, reach estimates), sending by business-scoped user id, the partner Intent API. |
+| 3 | Marketing Messages API extras | Max price (`optimization_spec`, the per-message multiplier, reach estimates), the partner Intent API. |
 | 3 | Marketing Messages API optimization features | Audiences (customer bases, subscriber lists), optimized templates that Meta sends on the business's behalf, the `context` object on their status webhooks, and the `DELIVERY_PAUSED` template event (arrives as `TemplateStatusChanged` with an unknown status). Enabled by Meta per business on request. |
 | 2 | Template library, archiving and groups | Contracts to be checked against the current reference before anything is typed. |
 | 3 | Calling | Its own permissions, signalling, error codes and the `calls` webhook field. A package of its own. |

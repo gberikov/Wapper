@@ -174,7 +174,7 @@ The access token is a bearer token: it is worth exactly as much to whoever gets 
   slash, a dot segment or a query character is refused before the call.
 - **`WhatsAppCredentials.ToString()` leaves the token out**, so logging one — or anything
   holding one — does not put a working token in the log.
-- **Rate limit exceptions, log lines and spans redact the recipient's number**, keeping your
+- **Rate limit exceptions, log lines and spans redact the recipient's number or user id**, keeping your
   own. `Scope.Key` still has it in full for code that deliberately wants it, and the Redis
   limiter keys a conversation by a digest of it rather than the number itself.
 - **A request path stays under the Graph API version.** That holds for `Raw` too: a path that

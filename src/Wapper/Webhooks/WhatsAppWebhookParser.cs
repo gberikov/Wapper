@@ -505,6 +505,8 @@ public static class WhatsAppWebhookParser
             : [new WebhookUserPreference
             {
                 WaId = value.WaId,
+                UserId = value.UserId,
+                ParentUserId = value.ParentUserId,
                 Detail = value.Detail,
                 Category = value.Category,
                 Value = value.PreferenceValue,
@@ -513,7 +515,7 @@ public static class WhatsAppWebhookParser
 
         foreach (var preference in preferences)
         {
-            if (preference.WaId is not { } customer)
+            if ((preference.WaId ?? preference.UserId ?? preference.ParentUserId) is not { } customer)
             {
                 // Neither shape carried a customer. Reported rather than skipped: an opt-out
                 // that goes missing costs sends to somebody who asked for none.
@@ -528,6 +530,8 @@ public static class WhatsAppWebhookParser
                 DisplayPhoneNumber = display,
                 Timestamp = FromUnixSeconds(preference.Timestamp) ?? entryTime,
                 WhatsAppId = customer,
+                UserId = preference.UserId,
+                ParentUserId = preference.ParentUserId,
                 Preference = preference.Value?.ToUpperInvariant() switch
                 {
                     "STOP" => MarketingPreference.Stop,
@@ -1031,10 +1035,20 @@ public static class WhatsAppWebhookParser
         string businessAccountId,
         DateTimeOffset entryTime)
     {
-        if (message.Id is null || message.From is null)
+        // A notice that a user id changed names the customer only inside `system`. The id they
+        // had before is the one an application knows them by, as `from` is the old number when
+        // a number changed. The new one stands in only when there is nothing else, and never as
+        // the sender's own id: beside the old number it would pair two different identities.
+        var fromUserId = message.FromUserId ?? message.System?.PreviousUserId;
+        var fromParentUserId = message.FromParentUserId ?? message.System?.PreviousParentUserId;
+
+        if (message.Id is null
+            || (message.From ?? fromUserId ?? fromParentUserId ?? message.System?.UserId) is not { } from)
         {
             return null;
         }
+
+        var profile = ProfileOf(value, message.From, fromUserId);
 
         var common = new MessageFields(
             phoneNumberId,
@@ -1042,8 +1056,12 @@ public static class WhatsAppWebhookParser
             display,
             TryTimestamp(message.Timestamp) ?? entryTime,
             message.Id,
+            from,
             message.From,
-            ProfileNameOf(value, message.From),
+            fromUserId,
+            fromParentUserId,
+            profile?.Name,
+            profile?.Username,
             message.Context?.Id,
             message.Context?.Forwarded == true || message.Context?.FrequentlyForwarded == true,
             message.Context?.FrequentlyForwarded == true,
@@ -1105,6 +1123,10 @@ public static class WhatsAppWebhookParser
                 Body = message.System?.Body,
                 Kind = message.System?.Type,
                 NewWhatsAppId = message.System?.WaId,
+                NewUserId = message.System?.UserId,
+                NewParentUserId = message.System?.ParentUserId,
+                PreviousUserId = message.System?.PreviousUserId,
+                PreviousParentUserId = message.System?.PreviousParentUserId,
             },
             // The documented type for something WhatsApp could not carry, with Meta's own
             // errors saying what. Everything else — a type Meta added last week, or a known
@@ -1182,7 +1204,8 @@ public static class WhatsAppWebhookParser
         string businessAccountId,
         DateTimeOffset entryTime)
     {
-        if (status.Id is null || status.RecipientId is null)
+        if (status.Id is null
+            || (status.RecipientId ?? status.RecipientUserId ?? status.RecipientParentUserId) is not { } recipient)
         {
             return null;
         }
@@ -1194,7 +1217,9 @@ public static class WhatsAppWebhookParser
             DisplayPhoneNumber = display,
             Timestamp = TryTimestamp(status.Timestamp) ?? entryTime,
             MessageId = status.Id,
-            RecipientId = status.RecipientId,
+            RecipientId = recipient,
+            RecipientUserId = status.RecipientUserId,
+            RecipientParentUserId = status.RecipientParentUserId,
             Status = status.Status switch
             {
                 "sent" => MessageDeliveryStatus.Sent,
@@ -1256,7 +1281,11 @@ public static class WhatsAppWebhookParser
             Timestamp = common.Timestamp,
             Id = common.Id,
             From = common.From,
+            FromPhoneNumber = common.FromPhoneNumber,
+            FromUserId = common.FromUserId,
+            FromParentUserId = common.FromParentUserId,
             ProfileName = common.ProfileName,
+            Username = common.Username,
             ReplyToMessageId = common.ReplyTo,
             IsForwarded = common.Forwarded,
             IsFrequentlyForwarded = common.FrequentlyForwarded,
@@ -1311,13 +1340,15 @@ public static class WhatsAppWebhookParser
         _ => null,
     };
 
-    private static string? ProfileNameOf(WebhookValue value, string from)
+    private static WebhookProfile? ProfileOf(WebhookValue value, string? phoneNumber, string? userId)
     {
         foreach (var contact in value.Contacts ?? [])
         {
-            if (string.Equals(contact.WaId, from, StringComparison.Ordinal))
+            // Either may be missing on both sides, and two missing ones are not a match.
+            if ((phoneNumber is not null && contact.WaId == phoneNumber)
+                || (userId is not null && contact.UserId == userId))
             {
-                return contact.Profile?.Name;
+                return contact.Profile;
             }
         }
 
@@ -1439,7 +1470,11 @@ public static class WhatsAppWebhookParser
         DateTimeOffset Timestamp,
         string Id,
         string From,
+        string? FromPhoneNumber,
+        string? FromUserId,
+        string? FromParentUserId,
         string? ProfileName,
+        string? Username,
         string? ReplyTo,
         bool Forwarded,
         bool FrequentlyForwarded,

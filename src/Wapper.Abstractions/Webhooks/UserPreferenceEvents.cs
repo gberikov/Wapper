@@ -32,8 +32,17 @@ public enum MarketingPreference
 /// </remarks>
 public sealed record MarketingPreferenceChanged : WhatsAppEvent
 {
-    /// <summary>The customer, as a WhatsApp id.</summary>
+    /// <summary>
+    /// The customer: their phone number, or their business-scoped user id when WhatsApp
+    /// withheld the number.
+    /// </summary>
     public string WhatsAppId { get; init; } = string.Empty;
+
+    /// <summary>The customer's business-scoped user id, sent whether or not the number is.</summary>
+    public string? UserId { get; init; }
+
+    /// <summary>The customer's parent user id, for an enrolled business.</summary>
+    public string? ParentUserId { get; init; }
 
     /// <summary>What they decided.</summary>
     public MarketingPreference Preference { get; init; }

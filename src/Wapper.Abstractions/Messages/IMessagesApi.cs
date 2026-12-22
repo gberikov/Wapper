@@ -7,6 +7,13 @@ namespace Wapper.Messages;
 /// </summary>
 /// <remarks>
 /// <para>
+/// Every send takes its recipient as a phone number or as a business-scoped user id, such as
+/// <c>US.13491208655302741918</c>, which is all there is for a customer whose number WhatsApp
+/// withheld. <c>IncomingMessage.From</c> is whichever of the two to answer at. One-tap, zero-tap
+/// and copy-code authentication templates need the number, and fail with
+/// <see cref="WhatsAppErrorCodes.BusinessScopedUserIdNotSupported"/> without it.
+/// </para>
+/// <para>
 /// Every send takes an optional <c>replyToMessageId</c>. Passing the id of a message the
 /// customer sent shows the reply quoted beneath it, which is worth doing whenever the
 /// conversation has more than one thread running.
@@ -25,7 +32,7 @@ namespace Wapper.Messages;
 public interface IMessagesApi
 {
     /// <summary>Sends a text message.</summary>
-    /// <param name="to">Recipient, in international format without a leading plus.</param>
+    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
     /// <param name="text">The message. Up to 4096 characters.</param>
     /// <param name="previewUrl">
     /// Whether WhatsApp should render a preview of the first link in the text. Off by
@@ -70,7 +77,7 @@ public interface IMessagesApi
         CancellationToken cancellationToken = default);
 
     /// <summary>Sends a document.</summary>
-    /// <param name="to">Recipient, in international format without a leading plus.</param>
+    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
     /// <param name="media">The file.</param>
     /// <param name="caption">Text shown with the document.</param>
     /// <param name="fileName">
@@ -165,7 +172,7 @@ public interface IMessagesApi
     /// <summary>
     /// Asks the customer to share a location, with a button that opens the map.
     /// </summary>
-    /// <param name="to">Recipient, in international format without a leading plus.</param>
+    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
     /// <param name="body">The text above the button. Up to 1024 characters.</param>
     /// <param name="replyToMessageId">A message to quote.</param>
     /// <param name="callbackData">Echoed back on this message's delivery statuses.</param>
@@ -210,7 +217,7 @@ public interface IMessagesApi
     /// Sends an approved marketing template through the Marketing Messages API
     /// (<c>/marketing_messages</c>).
     /// </summary>
-    /// <param name="to">Recipient, in international format without a leading plus.</param>
+    /// <param name="to">Recipient: a phone number in international format, or a business-scoped user id.</param>
     /// <param name="template">The template and its values, built as for <see cref="SendTemplateAsync"/>.</param>
     /// <param name="productPolicy">
     /// What happens when the account has not finished onboarding. Left unset, Meta falls back
