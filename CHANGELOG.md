@@ -22,6 +22,14 @@ run against a live account.
 
 - **`IMessagesApi` has five more methods and `IPhoneNumbersApi` two**, which an implementer has to
   add.
+- **A blank `phoneNumberId` is refused** on `PhoneNumbers` and `BusinessProfile`. It used to mean
+  the tenant's own number, so an id lost on the way could deregister it. Leave the argument out,
+  or pass `null`, for the tenant's own.
+
+### Fixed
+
+- **`SendCallToActionAsync` with a relative link** throws an `ArgumentException` that names the
+  field, instead of an `InvalidOperationException`.
 
 ## 0.9.0
 
