@@ -34,7 +34,7 @@ arrives, and telling the errors apart — lives in [`samples/Wapper.Sample`](htt
 | [Sending messages](https://github.com/gberikov/Wapper/blob/master/docs/sending.md) | Template messages, marketing templates through the Marketing Messages API, interactive messages, media. |
 | [Receiving messages](https://github.com/gberikov/Wapper/blob/master/docs/webhooks.md) | The webhook endpoint, which fields to subscribe to, delivery statuses and opt-outs. |
 | [Errors](https://github.com/gberikov/Wapper/blob/master/docs/errors.md) | Which exception means what, and what has already been retried by the time you see it. |
-| [Managing templates](https://github.com/gberikov/Wapper/blob/master/docs/templates.md) | Creating and editing templates, media headers, one-time passcodes, automatic creative optimizations. |
+| [Managing templates](https://github.com/gberikov/Wapper/blob/master/docs/templates.md) | Creating and editing templates, media headers, carousels, limited-time offers, products, one-time passcodes, automatic creative optimizations. |
 | [Phone numbers](https://github.com/gberikov/Wapper/blob/master/docs/phone-numbers.md) | Quality and throughput, getting a number registered, the business profile. |
 | [Flows](https://github.com/gberikov/Wapper/blob/master/docs/flows.md) | Building, publishing and sending a form the customer fills in. |
 | [Analytics](https://github.com/gberikov/Wapper/blob/master/docs/analytics.md) | What the account sent, and what it was charged. |

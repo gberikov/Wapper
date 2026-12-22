@@ -47,11 +47,6 @@ arrive as `UnknownEvent`.
 
 - **Managing a catalogue.** Commerce Manager and the Marketing API do that rather than anything
   WhatsApp-shaped. Sending the products in one is typed, and so is the order that comes back.
-- **Carousel and limited-time-offer templates.** A `Template` here is one header, one body,
-  one footer and one buttons block, which is what Meta allows everywhere else. A carousel is
-  an array of cards each with components of its own, and a limited-time offer adds an expiry
-  component plus parameters at send time. Both need a second shape of the model rather than
-  another property, and a template that gets it wrong is rejected at review a day later.
 - **Template library, archiving, and template groups.** Small and self-contained; simply not
   reached yet.
 - **QR codes and short links, and conversational components** (ice breakers, commands, the

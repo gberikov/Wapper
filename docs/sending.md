@@ -371,7 +371,9 @@ The customer's order arrives as an `OrderMessage`, and a question about a produc
 with `ReferredProduct`. Both carry the same SKU as `ProductRetailerId`. Whether there is a cart
 to order with is [a setting of the number](phone-numbers.md#the-cart-and-the-catalog).
 
-Like everything here but templates, these need the 24-hour window to be open.
+Like everything here but templates, these need the 24-hour window to be open. Outside it there are
+[product templates](templates.md#products-from-a-catalog) and
+[carousel templates](templates.md#carousels).
 
 ## Media
 
