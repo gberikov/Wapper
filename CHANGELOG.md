@@ -3,7 +3,7 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.9.0
 
 Meta's new account model, where one phone number can belong to several Messaging accounts, and
 the means to find out why a number will not send. **Breaking** for code that names the
