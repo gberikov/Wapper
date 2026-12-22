@@ -68,6 +68,19 @@ public interface IPhoneNumbersApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Asks whether the number can send, and what is in the way if it cannot.
+    /// </summary>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <remarks>
+    /// Covers the number, the WhatsApp Business Account, the business portfolio and the Meta
+    /// app, any of which can be the reason, with Meta's own explanation for each.
+    /// </remarks>
+    Task<MessagingHealth> GetHealthAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Sets the two-step verification PIN.
     /// </summary>
     /// <param name="pin">Six digits.</param>

@@ -83,6 +83,31 @@ internal sealed class PhoneNumbersApi(GraphApiClient client, string tenant) : IP
         return payload.ToPhoneNumber();
     }
 
+    public async Task<MessagingHealth> GetHealthAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        var response = await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Get,
+                    Path = $"{Target(phoneNumberId, credentials)}?fields=health_status",
+                    Kind = GraphCallKind.Management,
+                    Operation = "phone_numbers.get_health",
+                },
+                WhatsAppJsonContext.Default.PhoneNumberHealthResponse,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        // Nothing said is an unknown verdict, not a healthy one.
+        return response.HealthStatus?.ToHealth() ?? new MessagingHealth();
+    }
+
     public async Task SetTwoStepPinAsync(
         string pin,
         string? phoneNumberId = null,

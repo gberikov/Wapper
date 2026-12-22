@@ -236,6 +236,45 @@ public class PhoneNumbersApiTests
     }
 
     [Fact]
+    public async Task The_health_of_a_number_says_what_is_in_the_way_of_a_send()
+    {
+        var (numbers, handler) = Create("""
+            {"health_status":{"can_send_message":"BLOCKED","entities":[
+              {"entity_type":"PHONE_NUMBER","id":"106540352242922","can_send_message":"LIMITED",
+               "can_receive_call_sip":"AVAILABLE",
+               "additional_info":["Your display name has not been approved yet."]},
+              {"entity_type":"WABA","id":"102290129340398","can_send_message":"BLOCKED",
+               "errors":[{"error_code":141006,"error_description":"There is an error with the payment method.",
+                          "possible_solution":"https://example.com/fix"}]},
+              {"entity_type":"BUSINESS","id":"1","can_send_message":"AVAILABLE"},
+              {"entity_type":"APP","id":"2","can_send_message":"SOMETHING_NEW"}]},"id":"106540352242922"}
+            """);
+
+        var health = await numbers.GetHealthAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/106540352242922?fields=health_status",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
+        Assert.Equal(MessagingAvailability.Blocked, health.CanSendMessage);
+        Assert.Equal(
+            [MessagingAvailability.Limited, MessagingAvailability.Blocked, MessagingAvailability.Available, MessagingAvailability.Unknown],
+            health.Entities.Select(entity => entity.CanSendMessage));
+        Assert.Equal("Your display name has not been approved yet.", Assert.Single(health.Entities[0].AdditionalInfo));
+        Assert.Equal(141006, Assert.Single(health.Entities[1].Errors).Code);
+        Assert.Equal("SOMETHING_NEW", health.Entities[3].RawCanSendMessage);
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_health_status_is_unknown_rather_than_healthy()
+    {
+        var (numbers, _) = Create("""{"id":"106540352242922"}""");
+
+        var health = await numbers.GetHealthAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(MessagingAvailability.Unknown, health.CanSendMessage);
+    }
+
+    [Fact]
     public async Task A_number_s_own_callback_url_is_written_under_webhook_configuration()
     {
         var (numbers, handler) = Create(Ok);
