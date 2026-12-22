@@ -272,6 +272,46 @@ internal sealed partial class MessagesApi(GraphApiClient client, string tenant) 
         CancellationToken cancellationToken = default) =>
         SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
 
+    public Task<SentMessage> SendProductAsync(
+        string to,
+        ProductMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
+        SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendProductListAsync(
+        string to,
+        ProductListMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
+        SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendCatalogAsync(
+        string to,
+        CatalogMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
+        SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendCarouselAsync(
+        string to,
+        CarouselMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
+        SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
+
+    public Task<SentMessage> SendProductCarouselAsync(
+        string to,
+        ProductCarouselMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default) =>
+        SendInteractiveAsync(to, message.ToPayload(), replyToMessageId, callbackData, cancellationToken);
+
     public Task<SentMessage> SendTemplateAsync(
         string to,
         TemplateMessage template,

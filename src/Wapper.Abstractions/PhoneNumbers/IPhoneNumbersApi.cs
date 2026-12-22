@@ -219,6 +219,33 @@ public interface IPhoneNumbersApi
         string? phoneNumberId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Reads whether the number has a cart and shows its catalog.</summary>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<CommerceSettings> GetCommerceSettingsAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Turns the number's cart, or the display of its catalog, on or off.</summary>
+    /// <param name="cartEnabled">
+    /// Whether products can be put in a cart and ordered. Unchanged when left out.
+    /// </param>
+    /// <param name="catalogVisible">
+    /// Whether the catalog shows in the chat and the business profile. Unchanged when left out.
+    /// </param>
+    /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <exception cref="ArgumentException">Neither setting is given.</exception>
+    /// <remarks>
+    /// Hiding the catalog also breaks the links to it that customers already have, and the
+    /// button that opens it: both answer with a warning that the link is invalid.
+    /// </remarks>
+    Task UpdateCommerceSettingsAsync(
+        bool? cartEnabled = null,
+        bool? catalogVisible = null,
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Reads where the number's webhooks go.</summary>
     /// <param name="phoneNumberId">Which number. Defaults to the tenant's own.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

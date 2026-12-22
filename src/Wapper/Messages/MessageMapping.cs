@@ -34,6 +34,12 @@ internal static class MessageMapping
     private const int MaxHeaderLength = 60;
     private const int MaxFooterLength = 60;
 
+    private const int MaxProducts = 30;
+    private const int MinCards = 2;
+    private const int MaxCards = 10;
+    private const int MaxCardBodyLength = 160;
+    private const int MaxCardLineBreaks = 2;
+
     /// <summary>
     /// The parameter each of these limits is thrown against: the message the caller handed in.
     /// </summary>
@@ -332,6 +338,250 @@ internal static class MessageMapping
         };
     }
 
+    public static InteractivePayload ToPayload(this ProductMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        // Meta documents no limit for the body of a product or a product list, so none is
+        // checked: a wrong guess would refuse a message Meta accepts.
+        Required(message.CatalogId, "The catalog id");
+        Required(message.ProductId, "The product id");
+        Limit(message.Footer, MaxFooterLength, "A footer");
+
+        return new InteractivePayload
+        {
+            Type = "product",
+            Body = message.Body is null ? null : new InteractiveTextPayload { Text = message.Body },
+            Footer = Footer(message.Footer),
+            Action = ProductAction(message.CatalogId, message.ProductId),
+        };
+    }
+
+    public static InteractivePayload ToPayload(this ProductListMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        Required(message.CatalogId, "The catalog id");
+        Required(message.Header, "The header of a product list");
+        Required(message.Body, "The body of a product list");
+        Limit(message.Header, MaxHeaderLength, "A text header");
+        Limit(message.Footer, MaxFooterLength, "A footer");
+
+        var products = message.Sections.Sum(s => s.ProductIds.Count);
+        if (products is 0 or > MaxProducts)
+        {
+            throw new ArgumentException(
+                $"A product list carries one to {MaxProducts} products across all its sections, " +
+                $"and this one has {products}.",
+                nameof(message));
+        }
+
+        for (var s = 0; s < message.Sections.Count; s++)
+        {
+            var section = message.Sections[s];
+
+            if (section.ProductIds.Count == 0)
+            {
+                throw new ArgumentException($"Section {s + 1} has no products.", nameof(message));
+            }
+
+            if (message.Sections.Count > 1)
+            {
+                Required(section.Title, $"With more than one section, the title of section {s + 1}");
+            }
+
+            Limit(section.Title, MaxSectionTitleLength, $"The title of section {s + 1}");
+
+            for (var p = 0; p < section.ProductIds.Count; p++)
+            {
+                Required(section.ProductIds[p], $"The id of product {p + 1} of section {s + 1}");
+            }
+        }
+
+        return new InteractivePayload
+        {
+            Type = "product_list",
+            Header = new InteractiveHeaderPayload { Type = "text", Text = message.Header },
+            Body = new InteractiveTextPayload { Text = message.Body },
+            Footer = Footer(message.Footer),
+            Action = new InteractiveActionPayload
+            {
+                CatalogId = message.CatalogId,
+                Sections = [.. message.Sections.Select(s => new InteractiveSectionPayload
+                {
+                    Title = s.Title,
+                    ProductItems = [.. s.ProductIds.Select(id => new InteractiveProductPayload
+                    {
+                        ProductRetailerId = id,
+                    })],
+                })],
+            },
+        };
+    }
+
+    public static InteractivePayload ToPayload(this CatalogMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        Required(message.Body, "The body of a catalog message");
+        Limit(message.Body, MaxInteractiveBodyLength, "The body of a catalog message");
+        Limit(message.Footer, MaxFooterLength, "A footer");
+
+        if (message.ThumbnailProductId is not null)
+        {
+            Required(message.ThumbnailProductId, "The thumbnail's product id");
+        }
+
+        return new InteractivePayload
+        {
+            Type = "catalog_message",
+            Body = new InteractiveTextPayload { Text = message.Body },
+            Footer = Footer(message.Footer),
+            Action = new InteractiveActionPayload
+            {
+                Name = "catalog_message",
+                Parameters = message.ThumbnailProductId is null
+                    ? null
+                    : new InteractiveParametersPayload
+                    {
+                        ThumbnailProductRetailerId = message.ThumbnailProductId,
+                    },
+            },
+        };
+    }
+
+    public static InteractivePayload ToPayload(this ProductCarouselMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        Required(message.CatalogId, "The catalog id");
+
+        for (var i = 0; i < message.ProductIds.Count; i++)
+        {
+            Required(message.ProductIds[i], $"The id of product {i + 1}");
+        }
+
+        return Carousel(message.Body, [.. message.ProductIds.Select((id, i) => new InteractiveCardPayload
+        {
+            CardIndex = i,
+            Type = "product",
+            Action = ProductAction(message.CatalogId, id),
+        })]);
+    }
+
+    public static InteractivePayload ToPayload(this CarouselMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        for (var i = 0; i < message.Cards.Count; i++)
+        {
+            Check(message.Cards[i], $"card {i + 1}");
+
+            // No buttons is a link, so this compares the kind as well as the number.
+            if ((message.Cards[i].Buttons?.Count ?? 0) != (message.Cards[0].Buttons?.Count ?? 0))
+            {
+                throw new ArgumentException(
+                    "The cards of a carousel all have the same kind of button and the same number " +
+                    $"of them, and card {i + 1} differs from the first.",
+                    nameof(message));
+            }
+        }
+
+        return Carousel(message.Body, [.. message.Cards.Select((card, i) => new InteractiveCardPayload
+        {
+            CardIndex = i,
+            // With quick replies too: that is how Meta's own example of them reads.
+            Type = "cta_url",
+            Header = card.Header.ToPayload(),
+            Body = card.Body is null ? null : new InteractiveTextPayload { Text = card.Body },
+            Action = card.Url is null
+                ? new InteractiveActionPayload
+                {
+                    Buttons = [.. card.Buttons!.Select(b => new InteractiveButtonPayload
+                    {
+                        Type = "quick_reply",
+                        QuickReply = new InteractiveReplyPayload { Id = b.Id, Title = b.Title },
+                    })],
+                }
+                : new InteractiveActionPayload
+                {
+                    Name = "cta_url",
+                    Parameters = new InteractiveParametersPayload
+                    {
+                        DisplayText = card.ButtonText,
+                        Url = card.Url.AbsoluteUri,
+                    },
+                },
+        })]);
+    }
+
+    private static void Check(CarouselCard card, string where)
+    {
+        if (card.Header.Type is not ("image" or "video"))
+        {
+            throw new ArgumentException(
+                $"The header of {where} is an image or a video, and this one is '{card.Header.Type}'.",
+                MessageParameter);
+        }
+
+        var hasLink = card.Url is not null && !string.IsNullOrWhiteSpace(card.ButtonText);
+        var hasPartOfLink = card.Url is not null || card.ButtonText is not null;
+        var hasReplies = card.Buttons is { Count: > 0 };
+
+        if (hasReplies ? hasPartOfLink : !hasLink)
+        {
+            throw new ArgumentException(
+                $"{nameof(CarouselCard.Url)} with {nameof(CarouselCard.ButtonText)}, or " +
+                $"{nameof(CarouselCard.Buttons)}: {where} needs one of the two and not both.",
+                MessageParameter);
+        }
+
+        Limit(card.Body, MaxCardBodyLength, $"The body of {where}");
+        Limit(card.ButtonText, MaxButtonTitleLength, $"The label on the button of {where}");
+
+        if (card.Body?.Count(c => c == '\n') > MaxCardLineBreaks)
+        {
+            throw new ArgumentException(
+                $"The body of {where} has more than {MaxCardLineBreaks} line breaks.",
+                MessageParameter);
+        }
+
+        for (var b = 0; b < (card.Buttons?.Count ?? 0); b++)
+        {
+            var button = card.Buttons![b];
+
+            Required(button.Id, $"The id of button {b + 1} of {where}");
+            Limit(button.Id, MaxButtonIdLength, $"The id of button {b + 1} of {where}");
+            Limit(button.Title, MaxButtonTitleLength, $"The title of button {b + 1} of {where}");
+        }
+    }
+
+    private static InteractivePayload Carousel(string body, List<InteractiveCardPayload> cards)
+    {
+        Required(body, "The body of a carousel");
+        Limit(body, MaxInteractiveBodyLength, "The body of a carousel");
+
+        if (cards.Count is < MinCards or > MaxCards)
+        {
+            throw new ArgumentException(
+                $"A carousel carries {MinCards} to {MaxCards} cards, and this one has {cards.Count}.",
+                MessageParameter);
+        }
+
+        return new InteractivePayload
+        {
+            Type = "carousel",
+            Body = new InteractiveTextPayload { Text = body },
+            Action = new InteractiveActionPayload { Cards = cards },
+        };
+    }
+
+    private static InteractiveActionPayload ProductAction(string catalogId, string productId) => new()
+    {
+        CatalogId = catalogId,
+        ProductRetailerId = productId,
+    };
+
     /// <remarks>
     /// Parsed rather than passed through as a string: the Flow expects an object, and a
     /// string containing JSON is not one. Parsing here also means a malformed document is a
@@ -486,6 +736,14 @@ internal static class MessageMapping
             throw new ArgumentException(
                 $"{what} is at most {max} characters, and this one is {value.Length}.",
                 paramName);
+        }
+    }
+
+    private static void Required(string? value, string what)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException($"{what} is required, and this one is empty.", MessageParameter);
         }
     }
 

@@ -311,6 +311,72 @@ internal sealed class PhoneNumbersApi(GraphApiClient client, string tenant) : IP
             .ConfigureAwait(false);
     }
 
+    public async Task<CommerceSettings> GetCommerceSettingsAsync(
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        var response = await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Get,
+                    Path = $"{Target(phoneNumberId, credentials)}/whatsapp_commerce_settings",
+                    Kind = GraphCallKind.Management,
+                    Operation = "phone_numbers.get_commerce_settings",
+                },
+                WhatsAppJsonContext.Default.CommerceSettingsResponse,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var settings = response.Data is [var first, ..] ? first : null;
+
+        return new CommerceSettings
+        {
+            // Meta's documented defaults, for a number whose settings nobody has touched.
+            CartEnabled = settings?.IsCartEnabled ?? true,
+            CatalogVisible = settings?.IsCatalogVisible ?? false,
+        };
+    }
+
+    public async Task UpdateCommerceSettingsAsync(
+        bool? cartEnabled = null,
+        bool? catalogVisible = null,
+        string? phoneNumberId = null,
+        CancellationToken cancellationToken = default)
+    {
+        // The query is the only place Meta documents for these.
+        var query = (cartEnabled, catalogVisible) switch
+        {
+            ({ } cart, { } catalog) => $"is_cart_enabled={Flag(cart)}&is_catalog_visible={Flag(catalog)}",
+            ({ } cart, null) => $"is_cart_enabled={Flag(cart)}",
+            (null, { } catalog) => $"is_catalog_visible={Flag(catalog)}",
+            _ => throw new ArgumentException(
+                $"There is nothing to update: give {nameof(cartEnabled)}, {nameof(catalogVisible)} or both."),
+        };
+
+        var credentials = await client.ResolveCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        await client.SendAsync(
+                new GraphRequest
+                {
+                    Tenant = tenant,
+                    Credentials = credentials,
+                    Method = HttpMethod.Post,
+                    Path = $"{Target(phoneNumberId, credentials)}/whatsapp_commerce_settings?{query}",
+                    Kind = GraphCallKind.Management,
+                    Operation = "phone_numbers.update_commerce_settings",
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        static string Flag(bool value) => value ? "true" : "false";
+    }
+
     public async Task<WebhookCallbacks> GetWebhookCallbacksAsync(
         string? phoneNumberId = null,
         CancellationToken cancellationToken = default)

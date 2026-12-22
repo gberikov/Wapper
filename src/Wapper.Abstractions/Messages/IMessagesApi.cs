@@ -223,6 +223,56 @@ public interface IMessagesApi
         string? callbackData = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Sends a message that shows one product from a catalog.</summary>
+    /// <remarks>
+    /// Error <c>131009</c> usually means the catalog does not have the product, or was
+    /// connected to the account so recently that it has not synced yet.
+    /// </remarks>
+    Task<SentMessage> SendProductAsync(
+        string to,
+        ProductMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends a message that shows up to 30 products from a catalog.</summary>
+    /// <remarks>
+    /// Products the catalog does not have are left out and the message still goes. It fails,
+    /// with <c>131009</c>, only when none is found.
+    /// </remarks>
+    Task<SentMessage> SendProductListAsync(
+        string to,
+        ProductListMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends a message with a button that opens the whole catalog.</summary>
+    Task<SentMessage> SendCatalogAsync(
+        string to,
+        CatalogMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends 2 to 10 cards side by side, each with a picture or a video and buttons.
+    /// </summary>
+    Task<SentMessage> SendCarouselAsync(
+        string to,
+        CarouselMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends 2 to 10 products from one catalog side by side.</summary>
+    Task<SentMessage> SendProductCarouselAsync(
+        string to,
+        ProductCarouselMessage message,
+        string? replyToMessageId = null,
+        string? callbackData = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Sends a message built from an approved template.</summary>
     /// <remarks>The only kind of message allowed outside the 24-hour customer service window.</remarks>
     Task<SentMessage> SendTemplateAsync(

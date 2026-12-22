@@ -45,11 +45,8 @@ endpoints below are reachable through [`Raw`](#calling-something-this-library-do
 today; what is missing is the typed, validated, documented version. Webhooks with no typed event
 arrive as `UnknownEvent`.
 
-- **Commerce — catalogue, single- and multi-product messages.** The send half is easy; the
-  catalogue behind it is managed through Commerce Manager and the Marketing API rather than
-  anything WhatsApp-shaped, so typing the send alone would give you a message with nothing to
-  put in it. The order that comes back *is* typed, because it arrives whether or not you use
-  the API.
+- **Managing a catalogue.** Commerce Manager and the Marketing API do that rather than anything
+  WhatsApp-shaped. Sending the products in one is typed, and so is the order that comes back.
 - **Carousel and limited-time-offer templates.** A `Template` here is one header, one body,
   one footer and one buttons block, which is what Meta allows everywhere else. A carousel is
   an array of cards each with components of its own, and a limited-time offer adds an expiry

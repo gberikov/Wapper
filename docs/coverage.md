@@ -26,6 +26,8 @@ send through `/messages` carries `messaging_account_id` when the tenant sets it
 | `POST /{phone}/messages` | `Messages.SendButtonsAsync`, `SendListAsync`, `SendCallToActionAsync`, `SendLocationRequestAsync` | reply buttons, list, CTA URL, location request | button and row counts checked before the send | `MessagesApiTests`, `InteractiveLimitTests` |
 | `POST /{phone}/messages` | `Messages.SendTemplateAsync` | text/media/location header, document file name, body, buttons: quick reply, URL, copy code, OTP, Flow; named and numbered placeholders | `Template.Validate` before the send | `MessagesApiTests`, `TemplateValidationTests` |
 | `POST /{phone}/marketing_messages` | `Messages.SendMarketingTemplateAsync` | product policy, message activity sharing, callback data | marketing templates only; same pacing as `/messages` | `MarketingMessagesTests` |
+| `POST /{phone}/messages` | `Messages.SendProductAsync`, `SendProductListAsync`, `SendCatalogAsync`, `SendProductCarouselAsync` | products by catalog id and SKU | the products Meta left out of a list are not reported by the send | `ProductAndCarouselTests` |
+| `POST /{phone}/messages` | `Messages.SendCarouselAsync` | image and video cards with a link or quick replies | how a tap on a card's quick reply arrives is not confirmed | `ProductAndCarouselTests` |
 | `POST /{phone}/messages` | `Messages.SendFlowAsync` | draft and published Flows, first screen data | inside the 24-hour window; a template with a Flow button outside it | `FlowsApiTests` |
 | `POST /{phone}/messages` | `Messages.MarkAsReadAsync` | read, typing indicator | | `MessagesApiTests` |
 | Media | `Media.UploadAsync`, `GetAsync`, `DownloadAsync`, `DeleteAsync` | seekable and forward-only streams; download by id or by `MediaInfo` | download hosts are checked before the token is presented | `MediaApiTests`, `SecurityTests` |
@@ -40,6 +42,7 @@ send through `/messages` carries `messaging_account_id` when the tenant sets it
 | `GET/POST /{waba}` | `Account.GetMarketingMessagesSettingsAsync`, `SetMarketingDisabledOnCloudApiAsync`, `SetCreativeFeaturesAsync` | `marketing_messages_onboarding_status` (eight values), `disable_marketing_messages_on_cloud_api`, `degrees_of_freedom_spec` | | `AccountApiTests` |
 | `GET /{waba}` | `Account.GetAsync` | name, time zone, template namespace, review and verification status, country, ownership, location | the billing fields are not read | `AccountApiTests` |
 | `GET /{waba}/phone_numbers`, `GET /{phone}` | `PhoneNumbers.ListAsync`, `GetAsync` | quality, throughput, messaging limit, name status, platform, account mode | | `PhoneNumbersApiTests` |
+| `GET/POST /{phone}/whatsapp_commerce_settings` | `PhoneNumbers.GetCommerceSettingsAsync`, `UpdateCommerceSettingsAsync` | cart and catalog visibility | — | `PhoneNumbersApiTests` |
 | `GET /{phone}?fields=health_status` | `PhoneNumbers.GetHealthAsync` | number, account, business and app, with errors and caveats | `can_receive_call_sip` is not read | `PhoneNumbersApiTests` |
 | `GET/POST /{phone}` `webhook_configuration` | `PhoneNumbers.GetWebhookCallbacksAsync`, `SetWebhookOverrideAsync`, `RemoveWebhookOverrideAsync` | the number's, the account's and the app's | https, 200 characters | `PhoneNumbersApiTests` |
 | `POST /{phone}/request_code`, `verify_code`, `register`, `deregister`; `POST /{phone}` for the PIN | `PhoneNumbers.RequestVerificationCodeAsync`, `VerifyAsync`, `RegisterAsync`, `DeregisterAsync`, `SetTwoStepPinAsync` | data localization region | registration and code requests are never retried | `RegistrationTests` |
@@ -78,14 +81,12 @@ order for the next release, not a promise.
 
 | Priority | Area | What is missing |
 |---|---|---|
-| 1 | Product messages | Single-product, multi-product and catalog messages: typed sending with catalog and product ids. Managing the catalog itself is a Marketing API concern and not needed to send. |
-| 1 | Carousel and limited-time-offer templates | Creating, reading and sending them, and keeping their components intact through read and update. |
+| 3 | Catalog management | Creating a catalog, filling it and connecting it to an account. Commerce Manager and the Marketing API do that; it is not needed to send products. |
+| 1 | Carousel, product and limited-time-offer templates | Creating, reading and sending them, and keeping their components intact through read and update. |
 | 2 | Usernames | Asking a customer for their number (the `REQUEST_CONTACT_INFO` template button and interactive message, and the `origin` of the contact that comes back), the contact book, managing the business's own username and its `business_username_updates` webhook field. |
 | 2 | QR codes and short links | `GET/POST/DELETE /{phone}/message_qrdls`. |
 | 2 | Conversational components | Welcome message, commands and ice-breakers on `/{phone}/conversational_automation`. |
 | 2 | Blocking users | `/{phone}/block_users`. Recent and still moving. |
-| 2 | Interactive media carousel | The `carousel` interactive message, sent without a template. |
-| 2 | Commerce settings | Cart and catalog visibility on `/{phone}/whatsapp_commerce_settings`. |
 | 3 | Account billing and health | The billing fields of `GET /{waba}`, and `health_status` on an account or a template. |
 | 3 | WhatsApp accounts | The ids and the webhook topic of the new account model, which Meta has not released. |
 | 3 | Direct Send, Conversation Routing | Not looked into. |

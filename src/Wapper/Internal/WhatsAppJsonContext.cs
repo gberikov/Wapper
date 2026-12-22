@@ -32,6 +32,7 @@ namespace Wapper.Internal;
 [JsonSerializable(typeof(PhoneNumberPayload))]
 [JsonSerializable(typeof(PhoneNumberListResponse))]
 [JsonSerializable(typeof(PhoneNumberHealthResponse))]
+[JsonSerializable(typeof(CommerceSettingsResponse))]
 [JsonSerializable(typeof(TwoStepPinPayload))]
 [JsonSerializable(typeof(RegisterPayload))]
 [JsonSerializable(typeof(BusinessProfilePayload))]
