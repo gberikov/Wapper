@@ -26,6 +26,19 @@ public sealed record WhatsAppCredentials
     public string? WhatsAppBusinessAccountId { get; init; }
 
     /// <summary>
+    /// The Messaging account that pays for what this tenant sends. Goes with every message
+    /// sent through <c>/messages</c> when set, and changes nothing when not.
+    /// </summary>
+    /// <remarks>
+    /// Needed only when the access token reaches several Messaging accounts on this phone
+    /// number: without it Meta may bill the wrong one or refuse the message. The id is the
+    /// one Meta used to call the WhatsApp Business Account's. It is a setting of its own, and
+    /// not taken from <see cref="WhatsAppBusinessAccountId"/>, so that a wrong id there does
+    /// not start refusing messages that used to go out.
+    /// </remarks>
+    public string? MessagingAccountId { get; init; }
+
+    /// <summary>
     /// Identifier of the Meta app the token belongs to. It addresses the resumable upload
     /// endpoint — which is how a business profile picture is set — and keys the app-level
     /// rate limit, so several tenants sharing one app share one budget. Optional: without it
@@ -49,6 +62,11 @@ public sealed record WhatsAppCredentials
         if (WhatsAppBusinessAccountId is { } account)
         {
             builder.Append(", WhatsAppBusinessAccountId = ").Append(account);
+        }
+
+        if (MessagingAccountId is { } messagingAccount)
+        {
+            builder.Append(", MessagingAccountId = ").Append(messagingAccount);
         }
 
         if (AppId is { } app)

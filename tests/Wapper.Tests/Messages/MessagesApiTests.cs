@@ -60,6 +60,41 @@ public class MessagesApiTests
         Assert.Equal("hello", body.GetProperty("text").GetProperty("body").GetString());
     }
 
+    [Theory]
+    [InlineData("102290129340398")]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task The_messaging_account_goes_with_a_message_only_when_the_tenant_names_one(string? account)
+    {
+        // The business account is set throughout, and is never sent in its place.
+        var credentials = Credentials with { WhatsAppBusinessAccountId = "1", MessagingAccountId = account };
+        var (messages, handler) = Create(credentials: credentials);
+
+        await messages.SendTextAsync("79000000001", "hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        var sent = Body(handler).TryGetProperty("messaging_account_id", out var id) ? id.GetString() : null;
+        Assert.Equal(string.IsNullOrWhiteSpace(account) ? null : account, sent);
+    }
+
+    [Fact]
+    public async Task Neither_a_read_receipt_nor_a_marketing_message_names_the_messaging_account()
+    {
+        var credentials = Credentials with { MessagingAccountId = "102290129340398" };
+        var (receipts, receiptHandler) = Create(credentials: credentials);
+        var (marketing, marketingHandler) = Create(credentials: credentials);
+        var ct = TestContext.Current.CancellationToken;
+
+        await receipts.MarkAsReadAsync("wamid.INCOMING", cancellationToken: ct);
+        await marketing.SendMarketingTemplateAsync(
+            "79000000001",
+            new TemplateMessage { Name = "sale", Language = "en_US" },
+            cancellationToken: ct);
+
+        // A receipt bills nothing, and the marketing endpoint does not document the property.
+        Assert.False(Body(receiptHandler).TryGetProperty("messaging_account_id", out _));
+        Assert.False(Body(marketingHandler).TryGetProperty("messaging_account_id", out _));
+    }
+
     [Fact]
     public async Task Link_previews_are_off_unless_asked_for()
     {
@@ -943,7 +978,9 @@ public class MessagesApiTests
     private static JsonElement Body(StubHttpMessageHandler handler) =>
         JsonDocument.Parse(Assert.Single(handler.Bodies)!).RootElement;
 
-    private static (IMessagesApi Messages, StubHttpMessageHandler Handler) Create(string response = Accepted)
+    private static (IMessagesApi Messages, StubHttpMessageHandler Handler) Create(
+        string response = Accepted,
+        WhatsAppCredentials? credentials = null)
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, response);
         var time = new FakeTimeProvider();
@@ -951,7 +988,7 @@ public class MessagesApiTests
         var api = new MessagesApi(
             new GraphApiClient(
                 new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan },
-                new StubCredentialsProvider(Credentials),
+                new StubCredentialsProvider(credentials ?? Credentials),
                 new InMemoryRateLimiter(time),
                 new StaticOptionsMonitor<WhatsAppOptions>(new WhatsAppOptions()),
                 time),

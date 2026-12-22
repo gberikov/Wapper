@@ -266,6 +266,10 @@ public interface IMessagesApi
     /// Paced and retried exactly like every other send, against the same phone number's
     /// budgets.
     /// </para>
+    /// <para>
+    /// <see cref="WhatsAppCredentials.MessagingAccountId"/> is not sent here: Meta documents
+    /// no way to choose the Messaging account on this endpoint.
+    /// </para>
     /// </remarks>
     Task<SentMessage> SendMarketingTemplateAsync(
         string to,

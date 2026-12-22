@@ -35,6 +35,13 @@ public sealed class WhatsAppOptions
     public string? WhatsAppBusinessAccountId { get; set; }
 
     /// <summary>
+    /// Identifier of the Messaging account that pays for the messages. Needed only when the
+    /// access token reaches several of them on this phone number.
+    /// </summary>
+    /// <remarks>See <see cref="WhatsAppCredentials.MessagingAccountId"/>.</remarks>
+    public string? MessagingAccountId { get; set; }
+
+    /// <summary>
     /// Identifier of the Meta app, needed to upload a file to Meta — which is the only way to
     /// set a business profile picture.
     /// </summary>

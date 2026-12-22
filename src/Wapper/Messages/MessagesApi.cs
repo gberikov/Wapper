@@ -439,6 +439,11 @@ internal sealed partial class MessagesApi(GraphApiClient client, string tenant) 
 
         var payload = new SendMessagePayload
         {
+            // Documented for /messages only. The /marketing_messages schema does not list it
+            // and allows nothing it does not list.
+            MessagingAccountId = endpoint == "messages" && !string.IsNullOrWhiteSpace(credentials.MessagingAccountId)
+                ? credentials.MessagingAccountId
+                : null,
             To = isUserId ? null : recipient,
             Recipient = isUserId ? recipient : null,
             CallbackData = callbackData,
