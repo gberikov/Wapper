@@ -77,6 +77,16 @@ public abstract record IncomingMessage : WhatsAppEvent
     /// </summary>
     public string? FromParentUserId { get; init; }
 
+    /// <summary>
+    /// The group the message was sent to, or <see langword="null"/> for a private one.
+    /// </summary>
+    /// <remarks>
+    /// Only a business that created a group through the Groups API receives these. In a group
+    /// <see cref="From"/> is the participant who wrote, so answering it writes to them
+    /// privately rather than to the group.
+    /// </remarks>
+    public string? GroupId { get; init; }
+
     /// <summary>The sender's profile name, when WhatsApp shared it.</summary>
     public string? ProfileName { get; init; }
 

@@ -507,6 +507,9 @@ internal sealed class WebhookMessage
     [JsonPropertyName("from_parent_user_id")]
     public string? FromParentUserId { get; set; }
 
+    [JsonPropertyName("group_id")]
+    public string? GroupId { get; set; }
+
     /// <summary>Unix seconds, sent as a string.</summary>
     [JsonPropertyName("timestamp")]
     public string? Timestamp { get; set; }
