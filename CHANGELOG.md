@@ -3,10 +3,12 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.8.0
 
 Customers who hide their phone number behind a username, templates that open a Flow, and fixes
-from two external code reviews.
+from two external code reviews. **Breaking** for an implementer of `IMessagesApi`, which has one
+more method, and for a caller that relied on a tenant nobody configured; read "Changed" before
+updating.
 
 ### Added
 
@@ -17,6 +19,7 @@ from two external code reviews.
 - **File names on documents in headers**: `fileName` on `TemplateParameter.FromDocument` and
   `InteractiveHeader.FromDocument`.
 - **Voice messages**: an overload of `SendAudioAsync` that takes `voice`.
+- **The packages have an icon**, shown on NuGet.org and in the package managers of the IDEs.
 - **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
   customer who has a username, and their messages, statuses and marketing opt-outs used to
   arrive as `UnknownEvent`. They are now the typed events they should be:

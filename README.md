@@ -1,3 +1,5 @@
+![Wapper icon](https://raw.githubusercontent.com/gberikov/Wapper/master/design/icon/wapper.png)
+
 # Wapper
 
 A modern .NET client for the [WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/).
