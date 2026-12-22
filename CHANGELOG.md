@@ -3,7 +3,7 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.11.0
 
 Carousel, limited-time offer and product templates, which can be sent outside the 24-hour window.
 Built from Meta's documentation and not yet run against a live account.
