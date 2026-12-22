@@ -339,6 +339,34 @@ internal sealed class InteractiveActionPayload
 
     [JsonPropertyName("parameters")]
     public InteractiveParametersPayload? Parameters { get; set; }
+
+    [JsonPropertyName("catalog_id")]
+    public string? CatalogId { get; set; }
+
+    [JsonPropertyName("product_retailer_id")]
+    public string? ProductRetailerId { get; set; }
+
+    [JsonPropertyName("cards")]
+    public List<InteractiveCardPayload>? Cards { get; set; }
+}
+
+/// <summary>One card of a carousel, whose action is an interactive message's own.</summary>
+internal sealed class InteractiveCardPayload
+{
+    [JsonPropertyName("card_index")]
+    public int CardIndex { get; set; }
+
+    [JsonPropertyName("type")]
+    public string? Type { get; set; }
+
+    [JsonPropertyName("header")]
+    public InteractiveHeaderPayload? Header { get; set; }
+
+    [JsonPropertyName("body")]
+    public InteractiveTextPayload? Body { get; set; }
+
+    [JsonPropertyName("action")]
+    public InteractiveActionPayload? Action { get; set; }
 }
 
 internal sealed class InteractiveButtonPayload
@@ -348,6 +376,10 @@ internal sealed class InteractiveButtonPayload
 
     [JsonPropertyName("reply")]
     public InteractiveReplyPayload? Reply { get; set; }
+
+    /// <summary>What a carousel's card calls the same thing, with a type to match.</summary>
+    [JsonPropertyName("quick_reply")]
+    public InteractiveReplyPayload? QuickReply { get; set; }
 }
 
 internal sealed class InteractiveReplyPayload
@@ -366,6 +398,15 @@ internal sealed class InteractiveSectionPayload
 
     [JsonPropertyName("rows")]
     public List<InteractiveRowPayload>? Rows { get; set; }
+
+    [JsonPropertyName("product_items")]
+    public List<InteractiveProductPayload>? ProductItems { get; set; }
+}
+
+internal sealed class InteractiveProductPayload
+{
+    [JsonPropertyName("product_retailer_id")]
+    public string? ProductRetailerId { get; set; }
 }
 
 internal sealed class InteractiveRowPayload
@@ -384,8 +425,8 @@ internal sealed class InteractiveRowPayload
 /// The parameters of an interactive action.
 /// </summary>
 /// <remarks>
-/// One class covering both shapes that use this field — the call-to-action button and the
-/// Flow — for the same reason <see cref="SendMessagePayload"/> is one class: nulls are
+/// One class covering the shapes that use this field — the call-to-action button, the catalog
+/// and the Flow — for the same reason <see cref="SendMessagePayload"/> is one class: nulls are
 /// dropped on write, so only the fields the action in hand actually set appear.
 /// </remarks>
 internal sealed class InteractiveParametersPayload
@@ -397,6 +438,11 @@ internal sealed class InteractiveParametersPayload
 
     [JsonPropertyName("url")]
     public string? Url { get; set; }
+
+    // A catalog.
+
+    [JsonPropertyName("thumbnail_product_retailer_id")]
+    public string? ThumbnailProductRetailerId { get; set; }
 
     // A Flow.
 
