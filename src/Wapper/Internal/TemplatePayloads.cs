@@ -87,8 +87,7 @@ internal sealed class TemplateComponentDefinitionPayload
     /// Whatever a component carries that this class has no property for.
     /// </summary>
     /// <remarks>
-    /// A component of a type this library does not know — a carousel, a limited-time offer
-    /// — is kept whole through this, so a reading of the template can hand its body back
+    /// A component of a type this library does not know is kept whole through this, so a reading of the template can hand its body back
     /// rather than only its name. Never set on the way out: a definition built here has no
     /// extras, and the field stays absent from what is sent.
     /// </remarks>
@@ -114,6 +113,32 @@ internal sealed class TemplateComponentDefinitionPayload
 
     [JsonPropertyName("buttons")]
     public List<TemplateButtonDefinitionPayload>? Buttons { get; set; }
+
+    [JsonPropertyName("limited_time_offer")]
+    public TemplateLimitedTimeOfferPayload? LimitedTimeOffer { get; set; }
+
+    /// <summary>The cards of a carousel, as <see cref="TemplateCardDefinitionPayload"/>.</summary>
+    /// <remarks>
+    /// Left as JSON so that a card with something this library does not know can be handed back
+    /// exactly as Meta sent it.
+    /// </remarks>
+    [JsonPropertyName("cards")]
+    public JsonElement? Cards { get; set; }
+}
+
+internal sealed class TemplateLimitedTimeOfferPayload
+{
+    [JsonPropertyName("text")]
+    public string? Text { get; set; }
+
+    [JsonPropertyName("has_expiration")]
+    public bool? HasExpiration { get; set; }
+}
+
+internal sealed class TemplateCardDefinitionPayload
+{
+    [JsonPropertyName("components")]
+    public List<TemplateComponentDefinitionPayload>? Components { get; set; }
 }
 
 /// <summary>
@@ -135,10 +160,93 @@ internal sealed class TemplateExamplePayload
     public List<string>? HeaderHandle { get; set; }
 
     [JsonPropertyName("body_text")]
+    [JsonConverter(typeof(BodyExampleConverter))]
     public List<List<string>>? BodyText { get; set; }
 
     [JsonPropertyName("body_text_named_params")]
     public List<TemplateNamedExamplePayload>? BodyTextNamedParams { get; set; }
+}
+
+/// <summary>
+/// Reads the samples of a body, which Meta documents as a list of lists, as one list and as a
+/// bare string. Always writes the list of lists.
+/// </summary>
+internal sealed class BodyExampleConverter : JsonConverter<List<List<string>>>
+{
+    public override List<List<string>>? Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return [[reader.GetString()!]];
+        }
+
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            return null;
+        }
+
+        var sets = new List<List<string>>();
+        var flat = new List<string>();
+
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                var set = new List<string>();
+
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    AddString(ref reader, set);
+                }
+
+                sets.Add(set);
+            }
+            else
+            {
+                AddString(ref reader, flat);
+            }
+        }
+
+        return sets.Count == 0 && flat.Count > 0 ? [flat] : sets;
+    }
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        List<List<string>> value,
+        JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+
+        foreach (var set in value)
+        {
+            writer.WriteStartArray();
+
+            foreach (var example in set)
+            {
+                writer.WriteStringValue(example);
+            }
+
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static void AddString(ref Utf8JsonReader reader, List<string> values)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            values.Add(reader.GetString()!);
+        }
+        else
+        {
+            reader.Skip();
+        }
+    }
 }
 
 internal sealed class TemplateNamedExamplePayload

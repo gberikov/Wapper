@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Wapper.Internal;
 using Wapper.Messages;
 using Wapper.Webhooks;
@@ -7,9 +8,13 @@ namespace Wapper.Templates;
 /// <summary>Between the public template model and the shapes the management API uses.</summary>
 internal static class TemplateMapping
 {
+    private const int MinCards = 2;
+    private const int MaxCards = 10;
+
     public static TemplateDefinitionPayload ToPayload(this Template template, bool? allowCategoryChange)
     {
         ArgumentNullException.ThrowIfNull(template);
+        RequireMarketing(template);
 
         return new TemplateDefinitionPayload
         {
@@ -41,7 +46,7 @@ internal static class TemplateMapping
         {
             // Components are replaced wholesale, not merged. Writing this template back
             // without the components this library cannot model would silently erase them at
-            // Meta — a carousel losing its whole card deck over a typo fix in the body.
+            // Meta, all over a typo fix in the body.
             throw new ArgumentException(
                 "This template carries components this library has no typed form for " +
                 $"({string.Join(", ", template.UnknownComponents)}). An edit replaces the " +
@@ -50,22 +55,30 @@ internal static class TemplateMapping
                 nameof(template));
         }
 
-        var components = new List<TemplateComponentDefinitionPayload>(4);
+        CheckOffer(template);
+        CheckCards(template);
+
+        var components = new List<TemplateComponentDefinitionPayload>(5);
 
         if (template.Header is { } header)
         {
             components.Add(ToPayload(header, template.ParameterFormat));
         }
 
-        components.Add(new TemplateComponentDefinitionPayload
+        if (template.LimitedTimeOffer is { } offer)
         {
-            Type = "BODY",
-            // Left out on an authentication template, which Meta writes itself and refuses
-            // to accept text for.
-            Text = string.IsNullOrEmpty(template.Body.Text) ? null : template.Body.Text,
-            Example = BodyExample(template.Body.Examples, template.ParameterFormat),
-            AddSecurityRecommendation = template.Body.AddSecurityRecommendation,
-        });
+            components.Add(new TemplateComponentDefinitionPayload
+            {
+                Type = "LIMITED_TIME_OFFER",
+                LimitedTimeOffer = new TemplateLimitedTimeOfferPayload
+                {
+                    Text = offer.Text,
+                    HasExpiration = offer.HasExpiration,
+                },
+            });
+        }
+
+        components.Add(ToPayload(template.Body, template.ParameterFormat));
 
         if (!string.IsNullOrEmpty(template.Footer) || template.CodeExpirationMinutes is not null)
         {
@@ -81,15 +94,152 @@ internal static class TemplateMapping
 
         if (template.Buttons.Count > 0)
         {
+            components.Add(ToPayload(template.Buttons));
+        }
+
+        if (template.Cards.Count > 0)
+        {
             components.Add(new TemplateComponentDefinitionPayload
             {
-                Type = "BUTTONS",
-                Buttons = [.. template.Buttons.Select(ToPayload)],
+                Type = "CAROUSEL",
+                Cards = JsonSerializer.SerializeToElement(
+                    [.. template.Cards.Select(card => ToPayload(card, template.ParameterFormat))],
+                    WhatsAppJsonContext.Default.ListTemplateCardDefinitionPayload),
             });
         }
 
         return components;
     }
+
+    /// <remarks>
+    /// Checked on create only. An edit never sends the category, and may be handed one this
+    /// library does not know.
+    /// </remarks>
+    private static void RequireMarketing(Template template)
+    {
+        var marketingOnly = template.LimitedTimeOffer is not null
+            || template.Cards.Count > 0
+            || template.Header?.Format == TemplateHeaderFormat.Product
+            || template.Buttons.Any(button => button.Kind
+                is TemplateButtonKind.Product
+                or TemplateButtonKind.ProductList
+                or TemplateButtonKind.Catalog);
+
+        if (marketingOnly && template.Category != TemplateCategory.Marketing)
+        {
+            throw new ArgumentException(
+                "Carousels, limited-time offers and product templates are marketing templates, " +
+                $"and this one is filed as {template.Category}.",
+                nameof(template));
+        }
+    }
+
+    private static void CheckOffer(Template template)
+    {
+        if (template.LimitedTimeOffer is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(template.Footer))
+        {
+            throw new ArgumentException("A limited-time offer takes no footer.", nameof(template));
+        }
+
+        if (template.Header is { Format: not (TemplateHeaderFormat.Image or TemplateHeaderFormat.Video) } header)
+        {
+            throw new ArgumentException(
+                "The header of a limited-time offer is an image or a video, and this one is " +
+                $"{header.Format}.",
+                nameof(template));
+        }
+    }
+
+    private static void CheckCards(Template template)
+    {
+        var cards = template.Cards;
+
+        if (cards.Count == 0)
+        {
+            return;
+        }
+
+        if (cards.Count is < MinCards or > MaxCards)
+        {
+            throw new ArgumentException(
+                $"A carousel has {MinCards} to {MaxCards} cards, and this one has {cards.Count}.",
+                nameof(template));
+        }
+
+        if (template is not { Header: null, LimitedTimeOffer: null, Buttons.Count: 0 }
+            || !string.IsNullOrEmpty(template.Footer))
+        {
+            throw new ArgumentException(
+                "Beside its cards a carousel template has only a body. The header and the " +
+                "buttons go on each card.",
+                nameof(template));
+        }
+
+        var first = cards[0];
+
+        if (first.Header.Format is not
+            (TemplateHeaderFormat.Image or TemplateHeaderFormat.Video or TemplateHeaderFormat.Product))
+        {
+            throw new ArgumentException(
+                "The header of a card is an image, a video or a product, and this one is " +
+                $"{first.Header.Format}.",
+                nameof(template));
+        }
+
+        for (var index = 1; index < cards.Count; index++)
+        {
+            var card = cards[index];
+
+            if (card.Header.Format != first.Header.Format
+                || card.Body is null != first.Body is null
+                || !card.Buttons.Select(b => b.Kind).SequenceEqual(first.Buttons.Select(b => b.Kind)))
+            {
+                throw new ArgumentException(
+                    "Every card of a carousel has the same kind of header, a body on all or " +
+                    $"none, and the same buttons in the same order. Card {index} differs from " +
+                    "card 0.",
+                    nameof(template));
+            }
+        }
+    }
+
+    private static TemplateCardDefinitionPayload ToPayload(TemplateCard card, TemplateParameterFormat format)
+    {
+        var components = new List<TemplateComponentDefinitionPayload>(3) { ToPayload(card.Header, format) };
+
+        if (card.Body is { } body)
+        {
+            components.Add(ToPayload(body, format));
+        }
+
+        if (card.Buttons.Count > 0)
+        {
+            components.Add(ToPayload(card.Buttons));
+        }
+
+        return new TemplateCardDefinitionPayload { Components = components };
+    }
+
+    private static TemplateComponentDefinitionPayload ToPayload(TemplateBody body, TemplateParameterFormat format) => new()
+    {
+        Type = "BODY",
+        // Left out on an authentication template, which Meta writes itself and refuses to
+        // accept text for.
+        Text = string.IsNullOrEmpty(body.Text) ? null : body.Text,
+        Example = BodyExample(body.Examples, format),
+        AddSecurityRecommendation = body.AddSecurityRecommendation,
+    };
+
+    private static TemplateComponentDefinitionPayload ToPayload(IReadOnlyList<TemplateButton> buttons) => new()
+    {
+        Type = "BUTTONS",
+        Buttons = [.. buttons.Select(ToPayload)],
+    };
 
     public static Template ToTemplate(this TemplateDefinitionPayload payload)
     {
@@ -102,6 +252,8 @@ internal static class TemplateMapping
         string? footer = null;
         int? codeExpiration = null;
         IReadOnlyList<TemplateButton> buttons = [];
+        TemplateLimitedTimeOffer? offer = null;
+        IReadOnlyList<TemplateCard> cards = [];
         List<string>? unknown = null;
         List<string>? unknownJson = null;
 
@@ -109,17 +261,26 @@ internal static class TemplateMapping
         {
             switch (component.Type?.ToUpperInvariant())
             {
-                case "HEADER":
-                    header = ToHeader(component);
+                // A header of a format this library does not know falls through to the
+                // unknown ones: dropped here, an edit would erase it.
+                case "HEADER" when ToHeader(component) is { } known:
+                    header = known;
                     break;
 
                 case "BODY":
-                    body = new TemplateBody
+                    body = ToBody(component);
+                    break;
+
+                case "LIMITED_TIME_OFFER" when component.LimitedTimeOffer is { } declared:
+                    offer = new TemplateLimitedTimeOffer
                     {
-                        Text = component.Text ?? string.Empty,
-                        Examples = ReadBodyExamples(component.Example),
-                        AddSecurityRecommendation = component.AddSecurityRecommendation,
+                        Text = declared.Text ?? string.Empty,
+                        HasExpiration = declared.HasExpiration,
                     };
+                    break;
+
+                case "CAROUSEL" when ToCards(component.Cards) is { } known:
+                    cards = known;
                     break;
 
                 case "FOOTER":
@@ -162,6 +323,8 @@ internal static class TemplateMapping
             Footer = footer,
             CodeExpirationMinutes = codeExpiration,
             Buttons = buttons,
+            LimitedTimeOffer = offer,
+            Cards = cards,
             TimeToLive = payload.MessageSendTtlSeconds is { } seconds
                 ? TimeSpan.FromSeconds(seconds)
                 : null,
@@ -175,6 +338,79 @@ internal static class TemplateMapping
                 ? CreativeFeatureMapping.FromSpec(spec)
                 : null,
         };
+    }
+
+    private static TemplateBody ToBody(TemplateComponentDefinitionPayload component) => new()
+    {
+        Text = component.Text ?? string.Empty,
+        Examples = ReadBodyExamples(component.Example),
+        AddSecurityRecommendation = component.AddSecurityRecommendation,
+    };
+
+    /// <summary>
+    /// The cards of a carousel, or null when any part of any card is not something this
+    /// library can write back.
+    /// </summary>
+    /// <remarks>
+    /// All or nothing. The carousel then stays whole among the unknown components, which is
+    /// what stops an edit from erasing the part that was not understood.
+    /// </remarks>
+    private static List<TemplateCard>? ToCards(JsonElement? json)
+    {
+        List<TemplateCardDefinitionPayload>? payloads;
+
+        try
+        {
+            payloads = json?.Deserialize(WhatsAppJsonContext.Default.ListTemplateCardDefinitionPayload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (payloads is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var cards = new List<TemplateCard>(payloads.Count);
+
+        foreach (var payload in payloads)
+        {
+            TemplateHeader? header = null;
+            TemplateBody? body = null;
+            List<TemplateButton> buttons = [];
+
+            foreach (var component in payload.Components ?? [])
+            {
+                switch (component.Type?.ToUpperInvariant())
+                {
+                    case "HEADER":
+                        header = ToHeader(component);
+                        break;
+
+                    case "BODY":
+                        body = ToBody(component);
+                        break;
+
+                    case "BUTTONS":
+                        buttons = [.. (component.Buttons ?? []).Select(ToButton)];
+                        break;
+
+                    default:
+                        return null;
+                }
+            }
+
+            if (header is null || buttons.Any(button => button.Kind == TemplateButtonKind.Unknown))
+            {
+                return null;
+            }
+
+            cards.Add(new TemplateCard { Header = header, Body = body, Buttons = buttons });
+        }
+
+        return cards;
     }
 
     /// <remarks>
@@ -254,10 +490,11 @@ internal static class TemplateMapping
                 Text = header.Text,
                 Example = HeaderExample(header.Examples, format),
             },
-            TemplateHeaderFormat.Location => new TemplateComponentDefinitionPayload
+            // Both are named only when the template is sent, so there is no sample.
+            TemplateHeaderFormat.Location or TemplateHeaderFormat.Product => new TemplateComponentDefinitionPayload
             {
                 Type = "HEADER",
-                Format = "LOCATION",
+                Format = header.Format.ToString().ToUpperInvariant(),
             },
             _ => new TemplateComponentDefinitionPayload
             {
@@ -323,6 +560,7 @@ internal static class TemplateMapping
             "VIDEO" => new TemplateHeader(TemplateHeaderFormat.Video) { MediaHandle = FirstHandle(component) },
             "DOCUMENT" => new TemplateHeader(TemplateHeaderFormat.Document) { MediaHandle = FirstHandle(component) },
             "LOCATION" => new TemplateHeader(TemplateHeaderFormat.Location),
+            "PRODUCT" => new TemplateHeader(TemplateHeaderFormat.Product),
             _ => null,
         };
 
@@ -388,6 +626,9 @@ internal static class TemplateMapping
             Type = "VOICE_CALL",
             Text = button.Text,
         },
+        TemplateButtonKind.Product => new TemplateButtonDefinitionPayload { Type = "SPM", Text = button.Text },
+        TemplateButtonKind.ProductList => new TemplateButtonDefinitionPayload { Type = "MPM", Text = button.Text },
+        TemplateButtonKind.Catalog => new TemplateButtonDefinitionPayload { Type = "CATALOG", Text = button.Text },
         TemplateButtonKind.OneTimePassword => OtpToPayload(button),
         TemplateButtonKind.Flow => FlowToPayload(button),
         _ => throw new ArgumentException(
@@ -539,6 +780,9 @@ internal static class TemplateMapping
                 CopyCodeExample = payload.Example?.First,
             },
             "VOICE_CALL" => new TemplateButton(TemplateButtonKind.VoiceCall) { Text = payload.Text },
+            "SPM" => new TemplateButton(TemplateButtonKind.Product) { Text = payload.Text },
+            "MPM" => new TemplateButton(TemplateButtonKind.ProductList) { Text = payload.Text },
+            "CATALOG" => new TemplateButton(TemplateButtonKind.Catalog) { Text = payload.Text },
             "OTP" => new TemplateButton(TemplateButtonKind.OneTimePassword)
             {
                 Text = payload.Text,

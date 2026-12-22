@@ -367,25 +367,42 @@ internal static class MessageMapping
         Limit(message.Header, MaxHeaderLength, "A text header");
         Limit(message.Footer, MaxFooterLength, "A footer");
 
-        var products = message.Sections.Sum(s => s.ProductIds.Count);
+        return new InteractivePayload
+        {
+            Type = "product_list",
+            Header = new InteractiveHeaderPayload { Type = "text", Text = message.Header },
+            Body = new InteractiveTextPayload { Text = message.Body },
+            Footer = Footer(message.Footer),
+            Action = new InteractiveActionPayload
+            {
+                CatalogId = message.CatalogId,
+                Sections = ProductSections(message.Sections),
+            },
+        };
+    }
+
+    /// <summary>The products of a list, whether in a message or behind a template's button.</summary>
+    private static List<InteractiveSectionPayload> ProductSections(IReadOnlyList<ProductSection> sections)
+    {
+        var products = sections.Sum(s => s.ProductIds.Count);
         if (products is 0 or > MaxProducts)
         {
             throw new ArgumentException(
                 $"A product list carries one to {MaxProducts} products across all its sections, " +
                 $"and this one has {products}.",
-                nameof(message));
+                MessageParameter);
         }
 
-        for (var s = 0; s < message.Sections.Count; s++)
+        for (var s = 0; s < sections.Count; s++)
         {
-            var section = message.Sections[s];
+            var section = sections[s];
 
             if (section.ProductIds.Count == 0)
             {
-                throw new ArgumentException($"Section {s + 1} has no products.", nameof(message));
+                throw new ArgumentException($"Section {s + 1} has no products.", MessageParameter);
             }
 
-            if (message.Sections.Count > 1)
+            if (sections.Count > 1)
             {
                 Required(section.Title, $"With more than one section, the title of section {s + 1}");
             }
@@ -398,25 +415,14 @@ internal static class MessageMapping
             }
         }
 
-        return new InteractivePayload
+        return [.. sections.Select(s => new InteractiveSectionPayload
         {
-            Type = "product_list",
-            Header = new InteractiveHeaderPayload { Type = "text", Text = message.Header },
-            Body = new InteractiveTextPayload { Text = message.Body },
-            Footer = Footer(message.Footer),
-            Action = new InteractiveActionPayload
+            Title = s.Title,
+            ProductItems = [.. s.ProductIds.Select(id => new InteractiveProductPayload
             {
-                CatalogId = message.CatalogId,
-                Sections = [.. message.Sections.Select(s => new InteractiveSectionPayload
-                {
-                    Title = s.Title,
-                    ProductItems = [.. s.ProductIds.Select(id => new InteractiveProductPayload
-                    {
-                        ProductRetailerId = id,
-                    })],
-                })],
-            },
-        };
+                ProductRetailerId = id,
+            })],
+        })];
     }
 
     public static InteractivePayload ToPayload(this CatalogMessage message)
@@ -665,6 +671,8 @@ internal static class MessageMapping
             TemplateComponentType.Header => "header",
             TemplateComponentType.Body => "body",
             TemplateComponentType.Button => "button",
+            TemplateComponentType.Carousel => "carousel",
+            TemplateComponentType.LimitedTimeOffer => "limited_time_offer",
             _ => throw new ArgumentException(
                 $"Unknown template component type '{component.Type}'.",
                 nameof(component)),
@@ -675,7 +683,47 @@ internal static class MessageMapping
         Parameters = component.Parameters.Count == 0
             ? null
             : [.. component.Parameters.Select(ToPayload)],
+        Cards = component.Type == TemplateComponentType.Carousel ? ToPayload(component.Cards) : null,
     };
+
+    private static List<TemplateCardPayload> ToPayload(IReadOnlyList<TemplateCardValues> cards)
+    {
+        // One card is let through: how many the template takes is for Validate, which has it.
+        if (cards.Count is 0 or > MaxCards)
+        {
+            throw new ArgumentException(
+                $"A carousel template carries up to {MaxCards} cards, and this one has {cards.Count}.",
+                MessageParameter);
+        }
+
+        if (cards.Any(card => card.Components.Any(component => component.Type is not
+            (TemplateComponentType.Header or TemplateComponentType.Body or TemplateComponentType.Button))))
+        {
+            throw new ArgumentException(
+                "A card of a carousel template holds only a header, a body and buttons.",
+                MessageParameter);
+        }
+
+        return [.. cards.Select((card, index) => new TemplateCardPayload
+        {
+            CardIndex = index,
+            Components = [.. card.Components.Select(ToPayload)],
+        })];
+    }
+
+    private static List<InteractiveSectionPayload> TemplateSections(IReadOnlyList<ProductSection> sections)
+    {
+        // Documented for the template only; the product list message gives no such number.
+        if (sections.Count > MaxSections)
+        {
+            throw new ArgumentException(
+                $"A product list template carries at most {MaxSections} sections, and this one " +
+                $"has {sections.Count}.",
+                MessageParameter);
+        }
+
+        return ProductSections(sections);
+    }
 
     private static TemplateParameterPayload ToPayload(TemplateParameter parameter) => new()
     {
@@ -711,11 +759,23 @@ internal static class MessageMapping
             ? new TemplateDateTimePayload { FallbackValue = moment }
             : null,
         Action = parameter.Type == "action"
-            ? new TemplateFlowActionPayload
+            ? new TemplateActionPayload
             {
                 FlowToken = parameter.FlowToken,
                 FlowActionData = ParseData(parameter.FlowDataJson, nameof(TemplateParameter.FlowDataJson)),
+                ThumbnailProductRetailerId = parameter.ThumbnailProductId,
+                Sections = parameter.Sections is { } sections ? TemplateSections(sections) : null,
             }
+            : null,
+        Product = parameter.ProductId is null
+            ? null
+            : new TemplateProductPayload
+            {
+                ProductRetailerId = parameter.ProductId,
+                CatalogId = parameter.CatalogId,
+            },
+        LimitedTimeOffer = parameter.ExpiresAt is { } expiresAt
+            ? new TemplateOfferExpiryPayload { ExpirationTimeMs = expiresAt.ToUnixTimeMilliseconds() }
             : null,
     };
 

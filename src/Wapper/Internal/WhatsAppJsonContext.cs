@@ -27,6 +27,7 @@ namespace Wapper.Internal;
 // Written back out on its own when a template carries a component this library does not
 // know, so the component's body survives the read.
 [JsonSerializable(typeof(TemplateComponentDefinitionPayload))]
+[JsonSerializable(typeof(List<TemplateCardDefinitionPayload>))]
 [JsonSerializable(typeof(TemplateListResponse))]
 [JsonSerializable(typeof(TemplateCreatedResponse))]
 [JsonSerializable(typeof(PhoneNumberPayload))]
