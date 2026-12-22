@@ -17,6 +17,7 @@ from two external code reviews.
 - **File names on documents in headers**: `fileName` on `TemplateParameter.FromDocument` and
   `InteractiveHeader.FromDocument`.
 - **Voice messages**: an overload of `SendAudioAsync` that takes `voice`.
+- **The packages have an icon**, shown on NuGet.org and in the package managers of the IDEs.
 - **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
   customer who has a username, and their messages, statuses and marketing opt-outs used to
   arrive as `UnknownEvent`. They are now the typed events they should be:
