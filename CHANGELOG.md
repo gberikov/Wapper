@@ -3,7 +3,7 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
-## Unreleased
+## 0.10.0
 
 Products from a catalog, carousels without a template, and the cart. **Breaking** for an
 implementer of `IMessagesApi` or `IPhoneNumbersApi`. Built from Meta's documentation and not yet
