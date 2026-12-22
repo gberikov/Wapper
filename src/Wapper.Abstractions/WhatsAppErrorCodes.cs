@@ -50,6 +50,13 @@ public static class WhatsAppErrorCodes
     /// <remarks>200 requests an hour, or 5000 once the account has a registered phone number.</remarks>
     public const int BusinessAccountRateLimitReached = 80007;
 
+    /// <summary>
+    /// Too many calls to one WhatsApp Business Account, as the Graph API reports it for the
+    /// WhatsApp Business Management API.
+    /// </summary>
+    /// <remarks>The same hourly budget as <see cref="BusinessAccountRateLimitReached"/>.</remarks>
+    public const int BusinessManagementRateLimitReached = 80008;
+
     // Messaging.
 
     /// <summary>Something went wrong that Meta did not name. Often transient.</summary>

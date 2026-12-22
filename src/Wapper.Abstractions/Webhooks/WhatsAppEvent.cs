@@ -43,11 +43,48 @@ public abstract record IncomingMessage : WhatsAppEvent
     /// <summary>Identifier of the message. Quote it to reply, to react, or to mark it read.</summary>
     public string Id { get; init; } = string.Empty;
 
-    /// <summary>Who sent it, as a WhatsApp id.</summary>
+    /// <summary>
+    /// Who sent it, in the form to answer them at: their phone number, or their
+    /// business-scoped user id when WhatsApp withheld the number.
+    /// </summary>
+    /// <remarks>
+    /// Every send takes either. To store a number use <see cref="FromPhoneNumber"/>, and to
+    /// recognise a returning customer use <see cref="FromUserId"/>: this value changes from
+    /// one form to the other when WhatsApp starts or stops sharing the number.
+    /// </remarks>
     public string From { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The sender's phone number, or <see langword="null"/> when they have a username and
+    /// WhatsApp withheld the number.
+    /// </summary>
+    public string? FromPhoneNumber { get; init; }
+
+    /// <summary>
+    /// The sender's business-scoped user id (BSUID), for example
+    /// <c>US.13491208655302741918</c>.
+    /// </summary>
+    /// <remarks>
+    /// Sent whether or not the number is, and the same for every phone number of one business
+    /// portfolio, which makes it the key to store a customer under. It changes when they
+    /// change their number; <see cref="SystemMessage"/> says so.
+    /// </remarks>
+    public string? FromUserId { get; init; }
+
+    /// <summary>
+    /// The sender's id across several business portfolios, for a business Meta has enrolled
+    /// in parent user ids.
+    /// </summary>
+    public string? FromParentUserId { get; init; }
 
     /// <summary>The sender's profile name, when WhatsApp shared it.</summary>
     public string? ProfileName { get; init; }
+
+    /// <summary>
+    /// The sender's username, when they have one. For showing, not for matching: they can
+    /// change it.
+    /// </summary>
+    public string? Username { get; init; }
 
     /// <summary>The message this one replies to, when the customer quoted something.</summary>
     public string? ReplyToMessageId { get; init; }
@@ -374,16 +411,35 @@ public sealed record WelcomeRequest : IncomingMessage;
 /// A notice from WhatsApp itself rather than from a person, such as a customer changing
 /// their number.
 /// </summary>
+/// <remarks>
+/// A new number comes with a new user id, so a customer stored under either has to be moved.
+/// <see cref="IncomingMessage.From"/> is the customer as they were known before.
+/// </remarks>
 public sealed record SystemMessage : IncomingMessage
 {
     /// <summary>What happened, in words.</summary>
     public string? Body { get; init; }
 
-    /// <summary>The kind of notice, for example <c>user_changed_number</c>.</summary>
+    /// <summary>
+    /// The kind of notice: <c>user_changed_number</c>, or <c>user_changed_user_id</c> when
+    /// WhatsApp withheld the new number and only the user id can be reported.
+    /// </summary>
     public string? Kind { get; init; }
 
-    /// <summary>The customer's new WhatsApp id, when they changed number.</summary>
+    /// <summary>The customer's new WhatsApp id, when they changed number and it was shared.</summary>
     public string? NewWhatsAppId { get; init; }
+
+    /// <summary>The customer's new business-scoped user id.</summary>
+    public string? NewUserId { get; init; }
+
+    /// <summary>The customer's new parent user id, for an enrolled business.</summary>
+    public string? NewParentUserId { get; init; }
+
+    /// <summary>The business-scoped user id they had before, when it is available.</summary>
+    public string? PreviousUserId { get; init; }
+
+    /// <summary>The parent user id they had before, for an enrolled business.</summary>
+    public string? PreviousParentUserId { get; init; }
 }
 
 /// <summary>
@@ -481,8 +537,20 @@ public sealed record MessageStatusChanged : WhatsAppEvent
     /// <summary>The message, matching the id the send returned.</summary>
     public string MessageId { get; init; } = string.Empty;
 
-    /// <summary>Who it was for.</summary>
+    /// <summary>
+    /// Who it was for: their phone number, or their business-scoped user id when the message
+    /// was sent to one and WhatsApp withheld the number.
+    /// </summary>
     public string RecipientId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The recipient's business-scoped user id. Absent on a <c>failed</c> status of a message
+    /// sent to a phone number.
+    /// </summary>
+    public string? RecipientUserId { get; init; }
+
+    /// <summary>The recipient's parent user id, for an enrolled business.</summary>
+    public string? RecipientParentUserId { get; init; }
 
     /// <summary>How far it got.</summary>
     public MessageDeliveryStatus Status { get; init; }

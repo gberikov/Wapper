@@ -163,6 +163,52 @@ public class TemplateValidationTests
     }
 
     [Fact]
+    public void A_flow_button_has_to_be_filled_in_even_with_nothing_to_hand_over()
+    {
+        // Meta refuses the message with 131008 when the component is missing.
+        var template = WithButtons(TemplateButton.FlowById("Book", "1122334455", "BOOK"));
+        var body = TemplateComponent.Body(TemplateParameter.FromText("Pablo"));
+
+        Assert.Empty(template.Validate(Message(body, TemplateComponent.FlowButton(0, "booking-42"))));
+        Assert.Equal(
+            TemplateProblem.Missing,
+            Assert.Single(template.Validate(Message(body))).Problem);
+        Assert.Equal(
+            TemplateProblem.WrongKind,
+            Assert.Single(template.Validate(Message(body, TemplateComponent.QuickReplyButton(0, "x")))).Problem);
+    }
+
+    [Fact]
+    public void A_flow_whose_endpoint_picks_the_first_screen_takes_no_data()
+    {
+        // Meta: 131009, 'Unexpected key ... when "flow_action" is "data_exchange"'.
+        var body = TemplateComponent.Body(TemplateParameter.FromText("Pablo"));
+        var message = Message(body, TemplateComponent.FlowButton(0, "booking-42", """{"seats":4}"""));
+        var exchange = WithButtons(TemplateButton.FlowById("Book", "1", action: FlowAction.DataExchange));
+
+        Assert.Equal(
+            TemplateProblem.Unexpected,
+            Assert.Single(exchange.Validate(message)).Problem);
+        Assert.Empty(exchange.Validate(Message(body, TemplateComponent.FlowButton(0, "booking-42"))));
+        Assert.Empty(WithButtons(TemplateButton.FlowById("Book", "1", "BOOK")).Validate(message));
+    }
+
+    [Fact]
+    public void A_flow_button_is_not_filled_with_text()
+    {
+        var template = WithButtons(TemplateButton.FlowById("Book", "1", "BOOK"));
+
+        var issues = template.Validate(Message(
+            TemplateComponent.Body(TemplateParameter.FromText("Pablo")),
+            TemplateComponent.FlowButton(0, "booking-42") with
+            {
+                Parameters = [TemplateParameter.FromText("booking-42")],
+            }));
+
+        Assert.Equal(TemplateProblem.WrongKind, Assert.Single(issues).Problem);
+    }
+
+    [Fact]
     public void A_button_the_template_does_not_have_is_named()
     {
         var template = WithButtons(TemplateButton.QuickReply("Yes"));

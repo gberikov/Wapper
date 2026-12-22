@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Wapper;
 using Wapper.AspNetCore;
 using Wapper.Media;
@@ -31,8 +33,23 @@ var app = builder.Build();
 // raw body before anything is parsed.
 app.MapWhatsAppWebhook("/whatsapp");
 
+// Meta calls the webhook, so it is public and checks signatures. Everything below is yours to
+// call and sends as your number, so it wants a key: this app is meant to sit behind a public URL.
+var api = app.MapGroup(string.Empty).AddEndpointFilter(async (context, next) =>
+{
+    var expected = app.Configuration["Sample:ApiKey"];
+    var given = context.HttpContext.Request.Headers["X-Api-Key"].ToString();
+
+    return !string.IsNullOrEmpty(expected)
+        && CryptographicOperations.FixedTimeEquals(
+            SHA256.HashData(Encoding.UTF8.GetBytes(expected)),
+            SHA256.HashData(Encoding.UTF8.GetBytes(given)))
+            ? await next(context)
+            : Results.Unauthorized();
+});
+
 // Nothing arrives until the app is subscribed to the account. Once is enough.
-app.MapPost("/subscribe", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/subscribe", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
 {
     await whatsApp.Account.SubscribeAsync(ct);
     return Results.NoContent();
@@ -41,11 +58,11 @@ app.MapPost("/subscribe", async (IWhatsAppClient whatsApp, CancellationToken ct)
 // Sending. Every send returns the message id to match delivery statuses against, and takes
 // an optional callbackData that comes back on those statuses untouched.
 
-app.MapPost("/send/text", (SendText request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/text", (SendText request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(
         () => whatsApp.Messages.SendTextAsync(request.To, request.Text, cancellationToken: ct)));
 
-app.MapPost("/send/template", (SendOrderConfirmation request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/template", (SendOrderConfirmation request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(() => whatsApp.Messages.SendTemplateAsync(
         request.To,
         new TemplateMessage
@@ -67,7 +84,7 @@ app.MapPost("/send/template", (SendOrderConfirmation request, IWhatsAppClient wh
 // Marketing templates go through the Marketing Messages API: the Cloud API stops taking them on
 // 13 October 2027. Strict fails rather than falling back to the Cloud API while the account is
 // still onboarding — GET /marketing says how far it has got.
-app.MapPost("/send/promotion", (SendPromotion request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/promotion", (SendPromotion request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(() => whatsApp.Messages.SendMarketingTemplateAsync(
         request.To,
         new TemplateMessage
@@ -80,7 +97,7 @@ app.MapPost("/send/promotion", (SendPromotion request, IWhatsAppClient whatsApp,
         callbackData: request.CampaignId,
         cancellationToken: ct)));
 
-app.MapGet("/marketing", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapGet("/marketing", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
 {
     var settings = await whatsApp.Account.GetMarketingMessagesSettingsAsync(ct);
 
@@ -92,7 +109,7 @@ app.MapGet("/marketing", async (IWhatsAppClient whatsApp, CancellationToken ct) 
     });
 });
 
-app.MapPost("/send/buttons", (SendChoice request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/buttons", (SendChoice request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(() => whatsApp.Messages.SendButtonsAsync(
         request.To,
         new ButtonMessage
@@ -102,7 +119,7 @@ app.MapPost("/send/buttons", (SendChoice request, IWhatsAppClient whatsApp, Canc
         },
         cancellationToken: ct)));
 
-app.MapPost("/send/document", async (SendDocument request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/document", async (SendDocument request, IWhatsAppClient whatsApp, CancellationToken ct) =>
 {
     // Upload first, then send by id. The size limit for the type is checked before a byte
     // goes up, and the id stays valid for 30 days.
@@ -127,7 +144,7 @@ app.MapPost("/send/document", async (SendDocument request, IWhatsAppClient whats
         cancellationToken: ct));
 });
 
-app.MapPost("/send/location-request", (SendText request, IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapPost("/send/location-request", (SendText request, IWhatsAppClient whatsApp, CancellationToken ct) =>
     Outbound.SendAsync(
         () => whatsApp.Messages.SendLocationRequestAsync(request.To, request.Text, cancellationToken: ct)));
 
@@ -135,7 +152,7 @@ app.MapPost("/send/location-request", (SendText request, IWhatsAppClient whatsAp
 // typed API for. Raw sends it anyway, with the same credentials, pacing, retries and exceptions --
 // which is the point: a missing endpoint should not mean a second HttpClient beside this one,
 // pacing against nothing.
-app.MapGet("/account", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
+api.MapGet("/account", async (IWhatsAppClient whatsApp, CancellationToken ct) =>
 {
     var account = await whatsApp.Raw.SendAsync(
         new RawRequest

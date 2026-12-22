@@ -114,6 +114,141 @@ public class RetryTests
         Assert.IsType<WhatsAppApiException>(exception.InnerException);
     }
 
+    [Theory]
+    [InlineData(GraphCallKind.Management, true)]
+    [InlineData(GraphCallKind.Management, false)]
+    // Does not pace against the account budget, so only the estimate can stop its retries.
+    [InlineData(GraphCallKind.Other, true)]
+    internal async Task An_account_block_longer_than_MaxWait_is_reported_at_once_with_Meta_s_estimate(
+        GraphCallKind kind,
+        bool retryable)
+    {
+        var handler = StubHttpMessageHandler.ReturningWithHeader(
+            HttpStatusCode.BadRequest,
+            Rejection(WhatsAppErrorCodes.BusinessAccountRateLimitReached),
+            GraphUsageHeaders.BusinessUseCaseUsageHeader,
+            AccountUsage(minutes: 15));
+        var time = new FakeTimeProvider();
+        var client = CreateClient(handler, time);
+        var started = time.GetUtcNow();
+
+        var exception = await Assert.ThrowsAsync<WhatsAppRateLimitedException>(() => Clock.RunAsync(time, client.SendAsync(
+            NewRequest() with { Kind = kind, Retryable = retryable },
+            WhatsAppJsonContext.Default.GraphErrorEnvelope,
+            TestContext.Current.CancellationToken)));
+
+        Assert.Single(handler.Requests);
+        Assert.Equal(started, time.GetUtcNow());
+        Assert.Equal(TimeSpan.FromMinutes(15), exception.RetryAfter);
+        Assert.Equal(WhatsAppErrorCodes.BusinessAccountRateLimitReached, exception.Error!.Code);
+        Assert.IsType<WhatsAppApiException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task An_account_block_within_MaxWait_is_waited_out_and_retried()
+    {
+        var attempts = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            var rejected = attempts++ == 0;
+            var response = new HttpResponseMessage(rejected ? HttpStatusCode.BadRequest : HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    rejected ? Rejection(WhatsAppErrorCodes.BusinessAccountRateLimitReached) : Ok,
+                    Encoding.UTF8,
+                    "application/json"),
+            };
+
+            if (rejected)
+            {
+                response.Headers.TryAddWithoutValidation(
+                    GraphUsageHeaders.BusinessUseCaseUsageHeader,
+                    AccountUsage(minutes: 1));
+            }
+
+            return response;
+        });
+        var time = new FakeTimeProvider();
+        var client = CreateClient(
+            handler,
+            time,
+            options => options.RateLimits.MaxWait = TimeSpan.FromMinutes(2));
+        var started = time.GetUtcNow();
+
+        await Clock.RunAsync(time, client.SendAsync(
+            NewRequest() with { Kind = GraphCallKind.Management },
+            WhatsAppJsonContext.Default.GraphErrorEnvelope,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.True(time.GetUtcNow() - started >= TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task A_retry_the_limiter_refuses_still_carries_what_the_api_said()
+    {
+        // The rejection is about throughput, and its usage header holds the application back
+        // for a minute: longer than the retry will wait.
+        var handler = StubHttpMessageHandler.ReturningWithHeader(
+            HttpStatusCode.BadRequest,
+            Rejection(WhatsAppErrorCodes.MessageThroughputReached),
+            GraphUsageHeaders.AppUsageHeader,
+            """{"call_count":100,"total_time":25,"total_cputime":25}""");
+        var time = new FakeTimeProvider();
+        var client = CreateClient(handler, time);
+
+        var exception = await Assert.ThrowsAsync<WhatsAppRateLimitedException>(
+            () => Clock.RunAsync(time, SendAsync(client)));
+
+        Assert.Equal(RateLimitBudget.ApplicationRequests, exception.Scope.Budget);
+        Assert.Equal(TimeSpan.FromMinutes(1), exception.RetryAfter);
+        Assert.Equal(WhatsAppErrorCodes.MessageThroughputReached, exception.Error!.Code);
+    }
+
+    [Fact]
+    public async Task A_hold_is_recorded_on_the_caller_s_token_rather_than_the_timeout_s()
+    {
+        var limiter = new TokenCapturingLimiter();
+        var client = new GraphApiClient(
+            new HttpClient(StubHttpMessageHandler.ReturningWithHeader(
+                HttpStatusCode.OK,
+                Ok,
+                GraphUsageHeaders.AppUsageHeader,
+                """{"call_count":100,"total_time":25,"total_cputime":25}""")),
+            new StubCredentialsProvider(Credentials),
+            limiter,
+            new StaticOptionsMonitor<WhatsAppOptions>(new WhatsAppOptions()),
+            new FakeTimeProvider());
+
+        await SendAsync(client);
+
+        Assert.Equal(TestContext.Current.CancellationToken, limiter.PenaliseToken);
+    }
+
+    private static string AccountUsage(int minutes) => $$"""
+        {"waba-1":[{"type":"whatsapp","call_count":100,"total_time":1,"total_cputime":1,
+                    "estimated_time_to_regain_access":{{minutes}}}]}
+        """.ReplaceLineEndings(string.Empty);
+
+    private sealed class TokenCapturingLimiter : IWhatsAppRateLimiter
+    {
+        public CancellationToken? PenaliseToken { get; private set; }
+
+        public ValueTask WaitAsync(
+            IReadOnlyList<RateLimitRequest> requests,
+            TimeSpan maxWait,
+            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask PenaliseAsync(
+            RateLimitScope scope,
+            TimeSpan duration,
+            CancellationToken cancellationToken = default)
+        {
+            PenaliseToken = cancellationToken;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     [Fact]
     public async Task A_timeout_is_reported_as_a_timeout_rather_than_as_a_cancellation()
     {

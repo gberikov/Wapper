@@ -244,7 +244,11 @@ public static class WhatsAppServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<WhatsAppOptions>, WhatsAppOptionsValidator>());
 
         // Replaced by the host when credentials come from somewhere other than configuration.
-        services.TryAddSingleton<IWhatsAppCredentialsProvider, OptionsCredentialsProvider>();
+        services.TryAddSingleton<IWhatsAppCredentialsProvider>(static provider =>
+            new OptionsCredentialsProvider(
+                provider.GetRequiredService<IOptionsMonitor<WhatsAppOptions>>(),
+                provider.GetRequiredService<WhatsAppTenantNames>(),
+                provider.GetService<IConfiguration>()));
 
         // Replaced for the same reason: a host whose tenants live in a database knows which
         // one a delivery belongs to, and walking the configured options cannot. The

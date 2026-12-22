@@ -28,13 +28,15 @@ public class WhatsAppApiException : WhatsAppException
     public HttpStatusCode StatusCode { get; }
 
     /// <summary>
-    /// The <c>Retry-After</c> the response carried, when it carried one.
+    /// How long the response said to wait, when it said.
     /// </summary>
     /// <remarks>
-    /// The Cloud API does not document this header and normally does not send it, so this is
-    /// usually <see langword="null"/>. It is read opportunistically because a gateway or a
-    /// proxy in front of Meta may add one, and never relied upon: the backoff falls back to
-    /// Meta's documented <c>4^X</c> seconds.
+    /// For a rejection against the business account's budget, this is Meta's own estimate from
+    /// the <c>X-Business-Use-Case-Usage</c> header. Otherwise it is the <c>Retry-After</c>
+    /// header, which the Cloud API does not document and normally does not send: it is read
+    /// opportunistically because a gateway or a proxy in front of Meta may add one. Usually
+    /// <see langword="null"/>, and never relied upon: the backoff falls back to Meta's
+    /// documented <c>4^X</c> seconds.
     /// </remarks>
     public TimeSpan? RetryAfter { get; }
 

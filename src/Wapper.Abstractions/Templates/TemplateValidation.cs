@@ -456,6 +456,7 @@ public static class TemplateValidation
             TemplateButtonKind.Url => ["url"],
             TemplateButtonKind.CopyCode => ["copy_code"],
             TemplateButtonKind.OneTimePassword => ["url", "copy_code"],
+            TemplateButtonKind.Flow => ["flow"],
             _ => [],
         };
 
@@ -490,6 +491,11 @@ public static class TemplateValidation
 
         if (component.Parameters.Count == expected)
         {
+            if (declared.Kind == TemplateButtonKind.Flow)
+            {
+                ValidateFlow(declared, index, component.Parameters[0], issues);
+            }
+
             return;
         }
 
@@ -504,13 +510,44 @@ public static class TemplateValidation
         });
     }
 
+    private static void ValidateFlow(
+        TemplateButton declared,
+        int index,
+        TemplateParameter parameter,
+        List<TemplateIssue> issues)
+    {
+        if (parameter.Type != "action")
+        {
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.Button,
+                Problem = TemplateProblem.WrongKind,
+                Description = $"Button {index} is a Flow button, and the message fills it with " +
+                              $"a '{parameter.Type}' value. Build it with " +
+                              $"{nameof(TemplateComponent)}.{nameof(TemplateComponent.FlowButton)}.",
+            });
+        }
+        else if (declared.Flow?.Action == FlowAction.DataExchange
+                 && !string.IsNullOrWhiteSpace(parameter.FlowDataJson))
+        {
+            issues.Add(new TemplateIssue
+            {
+                Component = TemplateComponentType.Button,
+                Problem = TemplateProblem.Unexpected,
+                Description = $"Button {index} opens a Flow that asks its endpoint for the first " +
+                              "screen, and the message hands that screen data of its own. Meta " +
+                              "refuses it with 131009.",
+            });
+        }
+    }
+
     /// <summary>How many values the button takes when the message does fill it.</summary>
     private static int ValuesFor(TemplateButton button) => button.Kind switch
     {
         // The payload a quick reply sends back is the sender's, not the template's: the
         // template carries only the label.
         TemplateButtonKind.QuickReply or TemplateButtonKind.CopyCode
-            or TemplateButtonKind.OneTimePassword => 1,
+            or TemplateButtonKind.OneTimePassword or TemplateButtonKind.Flow => 1,
 
         // Only a URL with a placeholder in it takes a suffix. Sending one for a fixed link is
         // rejected just as firmly as leaving one out.
@@ -526,7 +563,10 @@ public static class TemplateValidation
     /// </remarks>
     private static bool IsRequired(TemplateButton button) => button.Kind switch
     {
-        TemplateButtonKind.CopyCode or TemplateButtonKind.OneTimePassword => true,
+        // Everything inside a Flow button's component is optional to Meta, and the component
+        // itself is not: a message without one is refused with 131008.
+        TemplateButtonKind.CopyCode or TemplateButtonKind.OneTimePassword
+            or TemplateButtonKind.Flow => true,
         TemplateButtonKind.Url => HasPlaceholder(button),
         _ => false,
     };
@@ -549,6 +589,7 @@ public static class TemplateValidation
         TemplateButtonKind.CopyCode => "copy-code button",
         TemplateButtonKind.VoiceCall => "voice-call button",
         TemplateButtonKind.OneTimePassword => "passcode button",
+        TemplateButtonKind.Flow => "Flow button",
         _ => "button of a kind this library does not know",
     };
 

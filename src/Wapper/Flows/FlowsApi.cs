@@ -266,7 +266,17 @@ internal sealed class FlowsApi(GraphApiClient client, string tenant) : IFlowsApi
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return FlowMapping.ToValidationErrors(response.ValidationErrors);
+        var errors = FlowMapping.ToValidationErrors(response.ValidationErrors);
+
+        // An empty list means nothing is wrong, which is not what this answer says.
+        if (response.Success is false && errors.Count == 0)
+        {
+            throw new WhatsAppException(
+                $"The Cloud API answered the upload of Flow {flowId} with \"success\": false and " +
+                "no validation errors, so the document was not stored and nothing says why.");
+        }
+
+        return errors;
     }
 
     public Task<IReadOnlyList<FlowValidationError>> UpdateJsonAsync(

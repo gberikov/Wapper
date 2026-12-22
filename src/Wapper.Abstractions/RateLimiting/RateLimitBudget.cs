@@ -28,7 +28,8 @@ public enum RateLimitBudget
     /// <summary>
     /// Management requests per hour for one WhatsApp Business Account: 200, or 5000 once
     /// the account has a registered phone number. Reported as error
-    /// <see cref="WhatsAppErrorCodes.BusinessAccountRateLimitReached"/>.
+    /// <see cref="WhatsAppErrorCodes.BusinessAccountRateLimitReached"/> or
+    /// <see cref="WhatsAppErrorCodes.BusinessManagementRateLimitReached"/>.
     /// </summary>
     BusinessAccountRequests,
 

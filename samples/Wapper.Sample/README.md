@@ -18,15 +18,16 @@ A small ASP.NET Core backend showing the parts of Wapper most applications reach
    dotnet user-secrets set "WhatsApp:AccessToken" "EAAJB..."
    dotnet user-secrets set "WhatsApp:AppSecret" "..."
    dotnet user-secrets set "WhatsApp:WebhookVerifyToken" "..."
+   dotnet user-secrets set "Sample:ApiKey" "<a long random string>"
    ```
 
    The same keys work as environment variables with `__` for `:`, which is how they are
    supplied anywhere that is not a developer's machine. `WhatsAppBusinessAccountId` is only
    needed for `POST /subscribe` and `GET /account`.
 2. `dotnet run`, and expose the app on a public https URL (a tunnel is fine while developing).
-   The `/send/*`, `/subscribe` and `/account` endpoints have no authentication: anyone who
-   finds the URL can send messages as your number. Keep the tunnel up only while you are
-   trying things, or put authorization on everything but `/whatsapp` before exposing it.
+   Every endpoint except `/whatsapp` sends or reads as your number, so each call needs the key
+   from step 1 in an `X-Api-Key` header, and answers 401 until a key is configured. That is
+   enough for trying things; put your own authorization there in a real application.
 3. In the Meta app dashboard, point the WhatsApp webhook at `https://<host>/whatsapp` with the
    verify token from step 1, and subscribe to the webhook fields. `messages` is the only one
    this sample cannot work without; `user_preferences` is what the opt-out handler needs.
@@ -34,7 +35,7 @@ A small ASP.NET Core backend showing the parts of Wapper most applications reach
    switching on.
 4. `POST /subscribe` once, so the account's webhooks reach this app at all.
 
-Then:
+Then, with `X-Api-Key` on every request:
 
 ```http
 POST /send/text

@@ -128,7 +128,8 @@ Two things follow from enumerating them up front, and neither is possible withou
 - **A configuration reload reaches the options.** Change a limit in a mounted config map and
   the next call paces to it.
 
-Both overloads bind identically; nothing else about the section changes.
+Both overloads bind identically, and both refuse a tenant that is not configured: `For("acmE2")`
+throws `WhatsAppConfigurationException` rather than sending as the default number.
 
 ## Where the tokens go
 
@@ -193,7 +194,7 @@ needed to send.
 | `RateLimits:BusinessAccountRequestsPerHour` | 200 | 5000 once the account has a registered number. |
 | `RateLimits:MaxWait` | 30 s | The longest a call waits for a permit before `WhatsAppRateLimitedException`. |
 | `RateLimits:MaxRetries` | 4 | Spread over Meta's `4^X` seconds: 1, 4, 16 and 64. |
-| `RateLimits:UsagePercentThreshold` | 100 | Start holding back when `X-App-Usage` reports this much of the allowance spent. |
+| `RateLimits:UsagePercentThreshold` | 100 | Hold the budget back for a minute, or for Meta's own estimate, when `X-App-Usage` or `X-Business-Use-Case-Usage` reports this much of it spent. Calls stop rather than slow down, and fail if the hold outlasts `MaxWait`; below 100, raise `MaxWait` past a minute too. |
 
 The default tenant's settings are validated at startup, so a `Timeout` of zero or a
 `GraphApiVersion` of `latest` fails the host rather than the first send. A named tenant is

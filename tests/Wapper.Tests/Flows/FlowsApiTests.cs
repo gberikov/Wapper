@@ -298,6 +298,16 @@ public class FlowsApiTests
     }
 
     [Fact]
+    public async Task An_upload_refused_without_a_reason_is_not_reported_as_a_clean_document()
+    {
+        var (flows, _) = Create("""{"success":false}""");
+
+        // An empty list of errors would tell the caller there is nothing wrong.
+        await Assert.ThrowsAsync<WhatsAppException>(() => flows.UpdateJsonAsync(
+            "1122334455", "{}", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task An_upload_from_a_stream_that_cannot_be_rewound_is_not_retried()
     {
         var handler = StubHttpMessageHandler.Sequence(

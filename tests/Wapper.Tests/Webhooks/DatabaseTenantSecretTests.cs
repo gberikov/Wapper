@@ -56,6 +56,41 @@ public class DatabaseTenantSecretTests
         Assert.Equal(expected, response.StatusCode);
     }
 
+    [Theory]
+    // The same entry over and over: one lookup of each kind.
+    [InlineData(false, 1)]
+    // One number under a different account each time. Every origin has to be resolved, but
+    // they are all one tenant, whose secret is read once.
+    [InlineData(true, 64)]
+    public async Task An_unsigned_body_repeating_itself_does_not_repeat_the_lookups(bool varyAccount, int resolved)
+    {
+        var database = new Database();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+
+        builder.Services.AddWhatsApp();
+        builder.Services.AddWhatsAppWebhooks();
+        builder.Services.AddSingleton<IWhatsAppCredentialsProvider>(database);
+        builder.Services.AddSingleton<IWhatsAppWebhookTenantResolver>(database);
+
+        await using var app = builder.Build();
+        app.MapWhatsAppWebhookForTenants("/whatsapp");
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        var entries = Enumerable.Range(0, 64).Select(i =>
+            "{\"id\":\"W" + (varyAccount ? i : 0) + "\",\"changes\":[{\"value\":{\"metadata\":" +
+            "{\"phone_number_id\":\"" + Number + "\"}}}]}");
+        using var content = new StringContent("{\"entry\":[" + string.Join(',', entries) + "]}");
+
+        var response = await app.GetTestClient()
+            .PostAsync("/whatsapp", content, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(resolved, database.Resolved);
+        Assert.Equal(1, database.SecretsRead);
+    }
+
     [Fact]
     public void The_app_secret_is_never_printed()
     {
@@ -71,12 +106,24 @@ public class DatabaseTenantSecretTests
 
     private sealed class Database : IWhatsAppCredentialsProvider, IWhatsAppWebhookTenantResolver
     {
-        public ValueTask<WhatsAppCredentials> GetCredentialsAsync(string tenant, CancellationToken cancellationToken = default) =>
-            tenant == "acme"
+        public int Resolved { get; private set; }
+
+        public int SecretsRead { get; private set; }
+
+        public ValueTask<WhatsAppCredentials> GetCredentialsAsync(string tenant, CancellationToken cancellationToken = default)
+        {
+            SecretsRead++;
+
+            return tenant == "acme"
                 ? ValueTask.FromResult(new WhatsAppCredentials { AccessToken = "token", PhoneNumberId = Number, AppSecret = Secret })
                 : throw new WhatsAppConfigurationException($"No tenant '{tenant}'.");
+        }
 
-        public ValueTask<string?> ResolveAsync(WhatsAppWebhookOrigin origin, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(origin.PhoneNumberId == Number ? "acme" : null);
+        public ValueTask<string?> ResolveAsync(WhatsAppWebhookOrigin origin, CancellationToken cancellationToken = default)
+        {
+            Resolved++;
+
+            return ValueTask.FromResult(origin.PhoneNumberId == Number ? "acme" : null);
+        }
     }
 }

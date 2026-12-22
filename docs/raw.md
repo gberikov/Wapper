@@ -2,7 +2,7 @@
 
 ## Calling something this library does not cover
 
-An endpoint with no typed API is an inconvenience, not a wall. `Raw` sends anything the Cloud
+An endpoint with no typed API is an inconvenience, not a wall. `Raw` sends any JSON call the Cloud
 API accepts with the tenant's credentials, the configured version and base address, the four
 rate limit budgets, the retry policy and the same typed exceptions:
 
@@ -33,15 +33,17 @@ Pass a `JsonTypeInfo<T>` from a `JsonSerializerContext` of your own to read the 
 a type instead of a `JsonElement`. It is asked for rather than inferred because these packages
 are trim- and AOT-compatible, and a reflection-based overload would quietly break both.
 
-Two things it does not do: it checks nothing before sending, so Meta's bare `100` is all you
-get back, and anything you interpolate into the path is yours to `Uri.EscapeDataString`. Prefer
-a typed API wherever one exists.
+What it does not do: it checks nothing before sending, so Meta's bare `100` is all you get back;
+anything you interpolate into the path is yours to `Uri.EscapeDataString`; and it speaks JSON
+both ways, so a multipart upload or a binary download is out of its reach. Prefer a typed API
+wherever one exists.
 
 ## What is not covered yet
 
-The Cloud API is wide, and this release types the parts most applications reach for. Everything
-below is reachable through [`Raw`](#calling-something-this-library-does-not-cover) today; what
-is missing is the typed, validated, documented version.
+The Cloud API is wide, and this release types the parts most applications reach for. The JSON
+endpoints below are reachable through [`Raw`](#calling-something-this-library-does-not-cover)
+today; what is missing is the typed, validated, documented version. Webhooks with no typed event
+arrive as `UnknownEvent`.
 
 - **Commerce — catalogue, single- and multi-product messages.** The send half is easy; the
   catalogue behind it is managed through Commerce Manager and the Marketing API rather than

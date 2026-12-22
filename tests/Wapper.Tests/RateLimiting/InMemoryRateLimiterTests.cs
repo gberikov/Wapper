@@ -48,6 +48,33 @@ public class InMemoryRateLimiterTests
     }
 
     [Fact]
+    public async Task A_limit_changed_in_configuration_reaches_a_bucket_already_in_use()
+    {
+        var time = new FakeTimeProvider();
+        var limiter = new InMemoryRateLimiter(time);
+        var scope = RateLimitScope.PhoneNumberThroughput("upgraded");
+        var before = new[] { new RateLimitRequest(scope, 1, 1) };
+        var after = new[] { new RateLimitRequest(scope, 1000, 1000) };
+        await limiter.WaitAsync(before, TimeSpan.Zero, TestContext.Current.CancellationToken);
+
+        // Spent, so the next permit is a second away at the old rate and a millisecond at the
+        // new one. The balance is kept: a raised limit is not a fresh burst.
+        await Assert.ThrowsAsync<WhatsAppRateLimitedException>(async () =>
+            await limiter.WaitAsync(after, TimeSpan.Zero, TestContext.Current.CancellationToken));
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        for (var i = 0; i < 10; i++)
+        {
+            await limiter.WaitAsync(after, TimeSpan.Zero, TestContext.Current.CancellationToken);
+        }
+
+        // And back down: what was banked at the higher limit is cut to the lower burst.
+        time.Advance(TimeSpan.FromSeconds(1));
+        await limiter.WaitAsync(before, TimeSpan.Zero, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<WhatsAppRateLimitedException>(async () =>
+            await limiter.WaitAsync(before, TimeSpan.Zero, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task A_call_within_every_budget_does_not_wait()
     {
         var time = new FakeTimeProvider();
@@ -296,6 +323,74 @@ public class InMemoryRateLimiterTests
         await Clock.RunAsync(time, queued);
 
         Assert.True(time.GetUtcNow() - started >= TimeSpan.FromMinutes(1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Calls_held_by_a_broader_budget_are_spread_after_it_rather_than_released_together(bool heldFirst)
+    {
+        var time = new FakeTimeProvider();
+        var limiter = new InMemoryRateLimiter(time);
+        var application = RateLimitScope.ApplicationRequests("app");
+        var budgets = new[]
+        {
+            RateLimitRequest.Unpaced(application),
+            new RateLimitRequest(RateLimitScope.PhoneNumberThroughput("111"), 1, 1),
+        };
+        var token = TestContext.Current.CancellationToken;
+        var started = time.GetUtcNow();
+        var released = new List<double>();
+
+        // Spent, so that a hold arriving second finds all of them queued.
+        await limiter.WaitAsync([budgets[1]], TimeSpan.Zero, token);
+        if (heldFirst)
+        {
+            await limiter.PenaliseAsync(application, TimeSpan.FromSeconds(10), token);
+        }
+
+        async Task CallAsync()
+        {
+            await limiter.WaitAsync(budgets, Forever, token);
+            released.Add((time.GetUtcNow() - started).TotalSeconds);
+        }
+
+        var calls = Enumerable.Range(0, 5).Select(_ => CallAsync()).ToArray();
+        if (!heldFirst)
+        {
+            await limiter.PenaliseAsync(application, TimeSpan.FromSeconds(10), token);
+        }
+
+        await Clock.RunAsync(time, Task.WhenAll(calls));
+
+        // The number's own allowance is one a second, and Meta counts what is sent. Earning
+        // permits through the hold would let all five go in the second it lifts.
+        Assert.True(released[0] >= 10);
+        Assert.All(released.Zip(released.Skip(1)), pair => Assert.True(pair.Second - pair.First >= 1));
+    }
+
+    [Fact]
+    public async Task A_hold_on_a_broader_budget_does_not_drain_the_narrower_one()
+    {
+        var time = new FakeTimeProvider();
+        var limiter = new InMemoryRateLimiter(time);
+        var application = RateLimitScope.ApplicationRequests("app");
+        var account = new RateLimitRequest(RateLimitScope.BusinessAccountRequests("waba"), 200d / 3600, 200);
+        var token = TestContext.Current.CancellationToken;
+
+        await limiter.PenaliseAsync(application, TimeSpan.FromSeconds(10), token);
+        using var cancellation = new CancellationTokenSource();
+        var queued = limiter.WaitAsync([RateLimitRequest.Unpaced(application), account], Forever, cancellation.Token).AsTask();
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        // An hour's allowance was not what Meta rejected. Losing it would cost eighteen
+        // seconds a call for the rest of that hour.
+        for (var i = 0; i < 199; i++)
+        {
+            await limiter.WaitAsync([account], TimeSpan.Zero, token);
+        }
     }
 
     [Fact]

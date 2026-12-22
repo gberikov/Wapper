@@ -76,6 +76,8 @@ What it knows that a hand-written check tends not to:
   is not.
 - An authentication template has no body text to count placeholders in — Meta writes it — and
   still takes exactly one body value, the passcode.
+- A button that opens a [Flow](flows.md#from-a-template) has to be filled on every message, even
+  with nothing to hand the Flow.
 
 Limits that depend on the values rather than on the template still come back from Meta: a
 filled-in template longer than 1024 characters is `132005`, a newline inside a parameter is
@@ -88,8 +90,30 @@ zero. Numbers are stored in E.164 with the leading `+`, and the Cloud API hands 
 the webhook without one, so the client strips the punctuation for you: `+`, spaces, hyphens,
 brackets and dots all come off, and `"+7 (700) 000-00-01"` and `"77000000001"` are the same
 recipient — including for the per-recipient rate limit, which would otherwise pace them as
-two. Anything that is not a number in disguise is refused with an `ArgumentException` before
-the call, rather than sent for Meta to answer with a bare `100`.
+two.
+
+A customer whose number WhatsApp withheld is addressed by their business-scoped user id
+instead, in the same argument and exactly as the webhook gave it:
+
+```csharp
+await whatsApp.Messages.SendTextAsync("US.13491208655302741918", "Your order is on its way.", cancellationToken: ct);
+```
+
+A parent user id, `US.ENT.11815799212886844830`, works the same way.
+[Customers without a phone number](webhooks.md#customers-without-a-phone-number) says where the
+ids come from. Three things to know:
+
+- A user id belongs to one business portfolio. A number owned by another portfolio cannot send
+  to it.
+- One-tap, zero-tap and copy-code authentication templates need the phone number. Sent to a
+  user id they fail with `131062`, `BusinessScopedUserIdNotSupported`.
+- The per-recipient rate limit is paced by what the message is addressed to, so a customer
+  written to under both their number and their user id is paced as two. Meta may still count
+  them as one and answer `131056`, which is retried as usual. Prefer the number when you have
+  it.
+
+Anything that is neither a number in disguise nor a user id is refused with an
+`ArgumentException` before the call, rather than sent for Meta to answer with a bare `100`.
 
 ## Marketing templates and the Marketing Messages API
 
@@ -295,6 +319,21 @@ await whatsApp.Messages.SendDocumentAsync(
     fileName: "invoice-2026-08.pdf",
     cancellationToken: ct);
 ```
+
+A document in a header takes its name the same way:
+`TemplateParameter.FromDocument(media, fileName: "invoice-2026-08.pdf")` for a template, and
+`InteractiveHeader.FromDocument(media, "invoice-2026-08.pdf")` above buttons.
+
+Audio goes out as a file unless `voice: true` is set, which makes it a voice message: it
+downloads by itself, shows your picture and can be transcribed.
+
+```csharp
+await whatsApp.Messages.SendAudioAsync(
+    customer, MediaSource.FromId(recordingId), voice: true, cancellationToken: ct);
+```
+
+The file has to be mono Ogg with the Opus codec. The library sends an id or a link and cannot
+check that. Above 512 KB WhatsApp shows a download icon instead of the play one.
 
 The size limits Meta publishes — 5 MB for an image, 16 MB for audio and video, 100 MB for a
 document — are checked before a byte goes up. An uploaded id lives for 30 days.

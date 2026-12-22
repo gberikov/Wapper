@@ -269,6 +269,12 @@ internal sealed class WebhookValue
     [JsonPropertyName("wa_id")]
     public string? WaId { get; set; }
 
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
+
+    [JsonPropertyName("parent_user_id")]
+    public string? ParentUserId { get; set; }
+
     [JsonPropertyName("detail")]
     public string? Detail { get; set; }
 
@@ -417,8 +423,15 @@ internal sealed class WebhookRejectionInfo
 
 internal sealed class WebhookUserPreference
 {
+    /// <summary>Omitted when the customer's phone number is hidden behind a username.</summary>
     [JsonPropertyName("wa_id")]
     public string? WaId { get; set; }
+
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
+
+    [JsonPropertyName("parent_user_id")]
+    public string? ParentUserId { get; set; }
 
     [JsonPropertyName("detail")]
     public string? Detail { get; set; }
@@ -463,6 +476,9 @@ internal sealed class WebhookContact
     [JsonPropertyName("wa_id")]
     public string? WaId { get; set; }
 
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
+
     [JsonPropertyName("profile")]
     public WebhookProfile? Profile { get; set; }
 }
@@ -471,6 +487,9 @@ internal sealed class WebhookProfile
 {
     [JsonPropertyName("name")]
     public string? Name { get; set; }
+
+    [JsonPropertyName("username")]
+    public string? Username { get; set; }
 }
 
 internal sealed class WebhookMessage
@@ -478,8 +497,15 @@ internal sealed class WebhookMessage
     [JsonPropertyName("id")]
     public string? Id { get; set; }
 
+    /// <summary>Omitted when the customer's phone number is hidden behind a username.</summary>
     [JsonPropertyName("from")]
     public string? From { get; set; }
+
+    [JsonPropertyName("from_user_id")]
+    public string? FromUserId { get; set; }
+
+    [JsonPropertyName("from_parent_user_id")]
+    public string? FromParentUserId { get; set; }
 
     /// <summary>Unix seconds, sent as a string.</summary>
     [JsonPropertyName("timestamp")]
@@ -739,6 +765,18 @@ internal sealed class WebhookSystem
 
     [JsonPropertyName("wa_id")]
     public string? WaId { get; set; }
+
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
+
+    [JsonPropertyName("parent_user_id")]
+    public string? ParentUserId { get; set; }
+
+    [JsonPropertyName("previous_user_id")]
+    public string? PreviousUserId { get; set; }
+
+    [JsonPropertyName("previous_parent_user_id")]
+    public string? PreviousParentUserId { get; set; }
 }
 
 internal sealed class WebhookStatus
@@ -752,8 +790,15 @@ internal sealed class WebhookStatus
     [JsonPropertyName("timestamp")]
     public string? Timestamp { get; set; }
 
+    /// <summary>Omitted when the message went to a user id and the phone number is hidden.</summary>
     [JsonPropertyName("recipient_id")]
     public string? RecipientId { get; set; }
+
+    [JsonPropertyName("recipient_user_id")]
+    public string? RecipientUserId { get; set; }
+
+    [JsonPropertyName("recipient_parent_user_id")]
+    public string? RecipientParentUserId { get; set; }
 
     [JsonPropertyName("conversation")]
     public WebhookConversation? Conversation { get; set; }

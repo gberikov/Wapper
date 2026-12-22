@@ -415,8 +415,11 @@ public static class WhatsAppWebhookEndpointExtensions
         var resolver = context.RequestServices.GetRequiredService<IWhatsAppWebhookTenantResolver>();
 
         WebhookSecret resolved = default;
+        var checkedTenants = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var origin in origins)
+        // Nothing here is verified yet, so a body repeating itself must not repeat the lookups:
+        // with tenants in a database each one is a query.
+        foreach (var origin in origins.Distinct())
         {
             var tenant = await resolver
                 .ResolveAsync(origin, context.RequestAborted)
@@ -431,6 +434,12 @@ public static class WhatsAppWebhookEndpointExtensions
                     origin.BusinessAccountId);
 
                 return Refused();
+            }
+
+            // Origins that differ can still be one tenant's: one number under many accounts.
+            if (!checkedTenants.Add(tenant))
+            {
+                continue;
             }
 
             var secret = await SecretAsync(context, tenant, logger).ConfigureAwait(false);

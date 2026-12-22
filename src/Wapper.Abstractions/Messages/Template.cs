@@ -47,7 +47,8 @@ public sealed record TemplateComponent
     public IReadOnlyList<TemplateParameter> Parameters { get; init; } = [];
 
     /// <summary>
-    /// For a button, which kind it is: <c>quick_reply</c>, <c>url</c> or <c>copy_code</c>.
+    /// For a button, which kind it is: <c>quick_reply</c>, <c>url</c>, <c>copy_code</c> or
+    /// <c>flow</c>.
     /// </summary>
     public string? SubType { get; init; }
 
@@ -96,6 +97,27 @@ public sealed record TemplateComponent
         Index = index,
         Parameters = [TemplateParameter.FromCouponCode(code)],
     };
+
+    /// <summary>
+    /// A button that opens a Flow. Needed on every send of a template that has one.
+    /// </summary>
+    /// <param name="index">The button's position among all the template's buttons.</param>
+    /// <param name="flowToken">
+    /// Your own token for this send, echoed back untouched on the <c>FlowReply</c>. Generate one
+    /// per send and store what it means: it is all that ties a submission to the customer.
+    /// </param>
+    /// <param name="dataJson">
+    /// Values to hand the first screen, as a non-empty JSON object. The shape is the Flow's own.
+    /// Leave it unset when the template's button uses <see cref="FlowAction.DataExchange"/>: the
+    /// Flow's endpoint supplies the first screen, and Meta refuses data beside it.
+    /// </param>
+    public static TemplateComponent FlowButton(int index, string flowToken, string? dataJson = null) => new()
+    {
+        Type = TemplateComponentType.Button,
+        SubType = "flow",
+        Index = index,
+        Parameters = [TemplateParameter.FromFlow(flowToken, dataJson)],
+    };
 }
 
 /// <summary>One value filled into a template placeholder.</summary>
@@ -121,6 +143,9 @@ public sealed record TemplateParameter
     /// <summary>The media, for an image, video or document parameter.</summary>
     public MediaSource? Media { get; init; }
 
+    /// <summary>The name the recipient sees, for a document parameter.</summary>
+    public string? FileName { get; private init; }
+
     /// <summary>The amount, for a currency parameter.</summary>
     public TemplateCurrency? Currency { get; init; }
 
@@ -132,6 +157,12 @@ public sealed record TemplateParameter
 
     /// <summary>The code, for a copy-code button.</summary>
     public string? CouponCode { get; init; }
+
+    /// <summary>The token the reply comes back with, for a Flow button.</summary>
+    public string? FlowToken { get; private init; }
+
+    /// <summary>What the Flow's first screen is handed, as a JSON object, for a Flow button.</summary>
+    public string? FlowDataJson { get; private init; }
 
     /// <summary>The point, for a template whose header is a map.</summary>
     public Location? Location { get; init; }
@@ -152,8 +183,16 @@ public sealed record TemplateParameter
         new("video") { Media = media, Name = name };
 
     /// <summary>A document, for a template whose header is a document.</summary>
-    public static TemplateParameter FromDocument(MediaSource media, string? name = null) =>
-        new("document") { Media = media, Name = name };
+    /// <param name="media">The file.</param>
+    /// <param name="name">The placeholder this fills, not the name of the file.</param>
+    /// <param name="fileName">
+    /// The name the recipient sees and saves it under, with its extension.
+    /// </param>
+    public static TemplateParameter FromDocument(
+        MediaSource media,
+        string? name = null,
+        string? fileName = null) =>
+        new("document") { Media = media, Name = name, FileName = fileName };
 
     /// <summary>
     /// An amount of money, which WhatsApp formats for the recipient's locale.
@@ -190,6 +229,15 @@ public sealed record TemplateParameter
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         return new TemplateParameter("coupon_code") { CouponCode = code };
+    }
+
+    /// <summary>What a Flow button opens the Flow with.</summary>
+    /// <param name="flowToken"><inheritdoc cref="TemplateComponent.FlowButton" path="/param[@name='flowToken']" /></param>
+    /// <param name="dataJson"><inheritdoc cref="TemplateComponent.FlowButton" path="/param[@name='dataJson']" /></param>
+    public static TemplateParameter FromFlow(string flowToken, string? dataJson = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flowToken);
+        return new TemplateParameter("action") { FlowToken = flowToken, FlowDataJson = dataJson };
     }
 
     /// <summary>

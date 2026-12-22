@@ -16,7 +16,8 @@ public sealed record SentMessage
 
     /// <summary>
     /// The recipient as WhatsApp knows them, which is not always the number that was dialled:
-    /// some countries normalise it, so this is the value to store.
+    /// some countries normalise it, so this is the value to store. The user id, for a message
+    /// sent to one.
     /// </summary>
     public string? RecipientId { get; init; }
 

@@ -146,6 +146,82 @@ public class MessagesApiTests
     }
 
     [Fact]
+    public async Task Audio_is_a_voice_message_only_when_asked_for()
+    {
+        var (plain, plainHandler) = Create();
+        await plain.SendAudioAsync(
+            "79000000001",
+            MediaSource.FromId("media-1"),
+            "wamid.INCOMING",
+            "order-7",
+            TestContext.Current.CancellationToken);
+
+        var plainBody = Body(plainHandler);
+        Assert.False(plainBody.GetProperty("audio").TryGetProperty("voice", out _));
+        Assert.Equal("wamid.INCOMING", plainBody.GetProperty("context").GetProperty("message_id").GetString());
+        Assert.Equal("order-7", plainBody.GetProperty("biz_opaque_callback_data").GetString());
+
+        var (voice, voiceHandler) = Create();
+        await voice.SendAudioAsync(
+            "79000000001",
+            MediaSource.FromId("media-1"),
+            voice: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var audio = Body(voiceHandler).GetProperty("audio");
+        Assert.Equal("media-1", audio.GetProperty("id").GetString());
+        Assert.True(audio.GetProperty("voice").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("invoice-2026-12.pdf")]
+    [InlineData(null)]
+    public async Task A_document_in_a_header_carries_its_name_when_it_has_one(string? fileName)
+    {
+        var media = MediaSource.FromId("media-1");
+
+        var (templates, templateHandler) = Create();
+        await templates.SendTemplateAsync(
+            "79000000001",
+            new TemplateMessage
+            {
+                Name = "invoice",
+                Language = "en_US",
+                Components = [TemplateComponent.Header(TemplateParameter.FromDocument(media, fileName: fileName))],
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        AssertName(Body(templateHandler)
+            .GetProperty("template").GetProperty("components")[0]
+            .GetProperty("parameters")[0].GetProperty("document"));
+
+        var (buttons, buttonHandler) = Create();
+        await buttons.SendButtonsAsync(
+            "79000000001",
+            new ButtonMessage
+            {
+                Header = InteractiveHeader.FromDocument(media, fileName),
+                Body = "Your invoice.",
+                Buttons = [new ReplyButton { Id = "paid", Title = "Paid" }],
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        AssertName(Body(buttonHandler)
+            .GetProperty("interactive").GetProperty("header").GetProperty("document"));
+
+        void AssertName(JsonElement document)
+        {
+            Assert.Equal("media-1", document.GetProperty("id").GetString());
+            Assert.Equal(fileName is not null, document.TryGetProperty("filename", out var sent));
+
+            if (fileName is not null)
+            {
+                Assert.Equal(fileName, sent.GetString());
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_location_without_a_name_still_sends_its_address()
     {
         var (messages, handler) = Create();
@@ -177,7 +253,22 @@ public class MessagesApiTests
                 cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("location request", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("body", exception.ParamName);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_text_longer_than_Meta_accepts_is_caught_before_sending()
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTextAsync(
+            "79000000001", new string('t', 4096), cancellationToken: TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => messages.SendTextAsync(
+            "79000000001", new string('t', 4097), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("text", exception.ParamName);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
@@ -483,6 +574,71 @@ public class MessagesApiTests
                  && r.Scope.Key.Contains("79000000001", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("US.13491208655302741918", """{"input":"US.13491208655302741918","user_id":"US.13491208655302741918"}""")]
+    // A parent one: the response names nothing but the input.
+    [InlineData("US.ENT.11815799212886844830", """{"input":"US.ENT.11815799212886844830"}""")]
+    public async Task A_business_scoped_user_id_is_addressed_as_a_recipient_and_not_as_a_number(
+        string userId,
+        string contact)
+    {
+        var handler = StubHttpMessageHandler.Returning(
+            HttpStatusCode.OK,
+            $$"""{"messaging_product":"whatsapp","contacts":[{{contact}}],"messages":[{"id":"wamid.HBgL"}]}""");
+        var time = new FakeTimeProvider();
+        var limiter = new RecordingRateLimiter(new InMemoryRateLimiter(time));
+        var messages = new MessagesApi(
+            new GraphApiClient(
+                new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan },
+                new StubCredentialsProvider(Credentials),
+                limiter,
+                new StaticOptionsMonitor<WhatsAppOptions>(new WhatsAppOptions()),
+                time),
+            WhatsAppTenant.Default);
+
+        var sent = await messages.SendTextAsync(userId, "hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        var body = Body(handler);
+        Assert.Equal(userId, body.GetProperty("recipient").GetString());
+        Assert.Equal("individual", body.GetProperty("recipient_type").GetString());
+        Assert.False(body.TryGetProperty("to", out _));
+        Assert.Equal(userId, sent.RecipientId);
+
+        var pair = Assert.Single(limiter.Requested, r => r.Scope.Budget == RateLimitBudget.RecipientPair);
+        Assert.Equal(RateLimitScope.RecipientPair(Credentials.PhoneNumberId, userId), pair.Scope);
+        // It identifies a customer as well as their number does, so logs get as little of it.
+        Assert.DoesNotContain(userId, pair.Scope.RedactedKey, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_phone_number_is_not_sent_as_a_user_id()
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTextAsync("+79000000001", "hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("79000000001", Body(handler).GetProperty("to").GetString());
+        Assert.False(Body(handler).TryGetProperty("recipient", out _));
+    }
+
+    [Theory]
+    [InlineData("realsheenanelson")]
+    [InlineData("13491208655302741918.US")]
+    [InlineData("us.13491208655302741918")]
+    [InlineData("US.")]
+    [InlineData("US.ENT.")]
+    [InlineData("US.134 912")]
+    [InlineData("US.13491208655302741918\n")]
+    public async Task Something_that_is_neither_a_number_nor_a_user_id_is_refused_before_the_call(string to)
+    {
+        var (messages, handler) = Create();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            messages.SendTextAsync(to, "hello", cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Empty(handler.Requests);
+    }
+
     [Fact]
     public async Task A_template_can_fill_in_a_copy_code_button_and_a_map_header()
     {
@@ -526,6 +682,57 @@ public class MessagesApiTests
         Assert.Equal("coupon_code", coupon.GetProperty("type").GetString());
         Assert.Equal("SUMMER25", coupon.GetProperty("coupon_code").GetString());
     }
+
+    [Theory]
+    [InlineData("""{"seats":4}""", """{"flow_token":"booking-42","flow_action_data":{"seats":4}}""")]
+    [InlineData(null, """{"flow_token":"booking-42"}""")]
+    public async Task A_template_opens_its_flow_with_a_token_and_data(string? dataJson, string expected)
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTemplateAsync(
+            "79000000001",
+            FlowTemplate(dataJson),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var button = Body(handler).GetProperty("template").GetProperty("components")[0];
+        Assert.Equal("button", button.GetProperty("type").GetString());
+        Assert.Equal("flow", button.GetProperty("sub_type").GetString());
+        Assert.Equal("0", button.GetProperty("index").GetString());
+
+        var parameter = Assert.Single(button.GetProperty("parameters").EnumerateArray());
+        Assert.Equal("action", parameter.GetProperty("type").GetString());
+        Assert.True(
+            JsonElement.DeepEquals(
+                JsonDocument.Parse(expected).RootElement,
+                parameter.GetProperty("action")),
+            parameter.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[1]")]
+    [InlineData("{seats")]
+    public async Task Data_a_template_flow_cannot_take_is_refused_before_the_call(string dataJson)
+    {
+        var (messages, handler) = Create();
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => messages.SendTemplateAsync(
+            "79000000001",
+            FlowTemplate(dataJson),
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("FlowDataJson", exception.ParamName);
+        Assert.Empty(handler.Requests);
+        Assert.Throws<ArgumentException>(() => TemplateComponent.FlowButton(0, " "));
+    }
+
+    private static TemplateMessage FlowTemplate(string? dataJson) => new()
+    {
+        Name = "booking_reminder",
+        Language = "en_US",
+        Components = [TemplateComponent.FlowButton(0, "booking-42", dataJson)],
+    };
 
     [Fact]
     public async Task A_flow_message_carries_the_token_the_reply_comes_back_with()

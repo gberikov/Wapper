@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Wapper.Internal;
+using Wapper.Messages;
 
 namespace Wapper.Raw;
 
@@ -41,7 +42,7 @@ internal sealed class RawApi(GraphApiClient client, string tenant) : IRawApi
                         RawCallKind.Management => GraphCallKind.Management,
                         _ => GraphCallKind.Other,
                     },
-                    Recipient = request.Recipient,
+                    Recipient = request.Recipient is { } recipient ? MessagesApi.PairKey(recipient) : null,
                     Retryable = request.Retryable,
                     Operation = request.Operation ?? "raw",
                     Content = request.Body is { } body ? GraphContent.Json(body) : null,
