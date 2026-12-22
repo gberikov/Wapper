@@ -8,6 +8,7 @@ and each released version is a bare tag on `master`.
 Meta's new account model, where one phone number can belong to several Messaging accounts, and
 the means to find out why a number will not send. **Breaking** for code that names the
 `FlowHealth` types and for an implementer of `IPhoneNumbersApi` or `IWhatsAppAccountApi`.
+Built from Meta's documentation and not yet run against a live account.
 
 ### Added
 
@@ -30,6 +31,10 @@ the means to find out why a number will not send. **Breaking** for code that nam
   moved from `Wapper.Flows` to `Wapper`. Their properties did not change.
 - **`IPhoneNumbersApi` has four more methods and `IWhatsAppAccountApi` two**, which an
   implementer has to add.
+- **A custom `IWhatsAppWebhookTenantResolver` whose tenants can share a number** has to look at
+  the account as well as the number. `MapWhatsAppWebhookForTenants` now also asks the
+  credentials provider for the tenant's number on each delivery, so a provider that reads a
+  database should cache. Nothing else changes for tenants with a number each.
 - **`Account.SubscribeAsync()` is documented as what it is.** On an account with a callback URL
   of its own it removes it. It was described as harmless to repeat.
 

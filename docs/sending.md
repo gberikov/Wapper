@@ -128,7 +128,9 @@ Meta is moving marketing templates off `/messages` and onto the Marketing Messag
 | **2027-10-13** | No account can. Sending a marketing template through `/messages` is an error. |
 
 Utility, authentication and service messages stay on `/messages`. Only the endpoint
-changes: the template and its values are built exactly as above.
+changes: the template and its values are built exactly as above. The one setting that does not
+follow is [`MessagingAccountId`](configuration.md#one-number-several-messaging-accounts): Meta
+documents no way to choose the paying account here.
 
 ```csharp
 await whatsApp.Messages.SendMarketingTemplateAsync(

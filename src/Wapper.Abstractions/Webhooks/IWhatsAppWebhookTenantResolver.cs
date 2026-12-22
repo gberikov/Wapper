@@ -40,8 +40,8 @@ public readonly record struct WhatsAppWebhookOrigin(string? PhoneNumberId, strin
 /// left empty, to check that nothing in it belongs to a tenant on another app.
 /// </para>
 /// <para>
-/// Called once per delivery, before anything in it is trusted, so an implementation that
-/// talks to a store is expected to cache.
+/// Called several times per delivery, first before anything in it is trusted, so an
+/// implementation that talks to a store is expected to cache.
 /// </para>
 /// </remarks>
 public interface IWhatsAppWebhookTenantResolver
