@@ -89,6 +89,9 @@ public enum TemplateHeaderFormat
 
     /// <summary>A map, whose point is supplied when the template is sent.</summary>
     Location,
+
+    /// <summary>A product from a catalog, named when the template is sent.</summary>
+    Product,
 }
 
 /// <summary>What one of a template's buttons does.</summary>
@@ -120,6 +123,15 @@ public enum TemplateButtonKind
 
     /// <summary>Opens a Flow: a form the customer fills in without leaving WhatsApp.</summary>
     Flow,
+
+    /// <summary>Opens the product in the header. Meta calls it <c>SPM</c>.</summary>
+    Product,
+
+    /// <summary>Opens a list of up to 30 products. Meta calls it <c>MPM</c>.</summary>
+    ProductList,
+
+    /// <summary>Opens the whole catalog.</summary>
+    Catalog,
 }
 
 /// <summary>How an authentication template's button delivers the passcode.</summary>
@@ -244,6 +256,14 @@ public sealed record TemplateHeader
     /// <remarks>Only allowed on utility and marketing templates.</remarks>
     public static TemplateHeader FromLocation() => new(TemplateHeaderFormat.Location);
 
+    /// <summary>
+    /// A product from a catalog. Which one is supplied when the template is sent, not now.
+    /// </summary>
+    /// <remarks>
+    /// Goes with <see cref="TemplateButton.Product"/>. Only allowed on marketing templates.
+    /// </remarks>
+    public static TemplateHeader FromProduct() => new(TemplateHeaderFormat.Product);
+
     private static TemplateHeader FromMedia(TemplateHeaderFormat format, string mediaHandle)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaHandle);
@@ -362,6 +382,34 @@ public sealed record TemplateButton
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         return new TemplateButton(TemplateButtonKind.VoiceCall) { Text = text };
+    }
+
+    /// <summary>
+    /// A button that opens the product shown by <see cref="TemplateHeader.FromProduct"/>.
+    /// </summary>
+    /// <param name="text">The label. The default is the one in Meta's documentation.</param>
+    public static TemplateButton Product(string text = "View")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return new TemplateButton(TemplateButtonKind.Product) { Text = text };
+    }
+
+    /// <summary>
+    /// A button that opens a list of products, chosen when the template is sent.
+    /// </summary>
+    /// <param name="text"><inheritdoc cref="Product" path="/param[@name='text']" /></param>
+    public static TemplateButton ProductList(string text = "View items")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return new TemplateButton(TemplateButtonKind.ProductList) { Text = text };
+    }
+
+    /// <summary>A button that opens the catalog connected to the account.</summary>
+    /// <param name="text"><inheritdoc cref="Product" path="/param[@name='text']" /></param>
+    public static TemplateButton Catalog(string text = "View catalog")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return new TemplateButton(TemplateButtonKind.Catalog) { Text = text };
     }
 
     /// <summary>
@@ -635,6 +683,22 @@ public sealed record Template
     public IReadOnlyList<TemplateButton> Buttons { get; init; } = [];
 
     /// <summary>
+    /// What makes this a limited-time offer. Marketing templates only, and without a footer.
+    /// </summary>
+    public TemplateLimitedTimeOffer? LimitedTimeOffer { get; init; }
+
+    /// <summary>
+    /// The cards of a carousel, 2 to 10 of them. Marketing templates only, and beside them
+    /// the template has nothing but a body.
+    /// </summary>
+    /// <remarks>
+    /// Every card has the same parts: the same kind of header, a body on all or none, and the
+    /// same kinds of button in the same order. A carousel of pictures or videos is sent with
+    /// exactly as many cards as it has here. For products define two, and send up to ten.
+    /// </remarks>
+    public IReadOnlyList<TemplateCard> Cards { get; init; } = [];
+
+    /// <summary>
     /// How long Meta keeps trying to deliver a message built from this template.
     /// </summary>
     public TimeSpan? TimeToLive { get; init; }
@@ -654,8 +718,8 @@ public sealed record Template
     public TemplateCategory PreviousCategory { get; init; }
 
     /// <summary>
-    /// The <c>type</c> strings of components this library has no typed form for — a carousel,
-    /// a limited-time offer, whatever Meta adds next. Read only.
+    /// The <c>type</c> strings of components this library cannot fully read: a new kind, a
+    /// header of a new format, a carousel with something new in a card. Read only.
     /// </summary>
     /// <remarks>
     /// Kept so an edit cannot destroy them by accident: components are replaced wholesale on
@@ -670,8 +734,8 @@ public sealed record Template
     /// in the same order.
     /// </summary>
     /// <remarks>
-    /// So a carousel or a limited-time offer this library cannot yet type is not reduced to
-    /// its name: an application that knows the shape can read it with a type of its own.
+    /// So a component this library cannot yet type is not reduced to its name: an application
+    /// that knows the shape can read it with a type of its own.
     /// Read only; an update still refuses a template that carries any.
     /// </remarks>
     public IReadOnlyList<string> UnknownComponentsJson { get; init; } = [];
@@ -745,4 +809,32 @@ public sealed record Template
             Buttons = [button],
         };
     }
+}
+
+/// <summary>The part of a limited-time offer template that holds the offer and its timer.</summary>
+public sealed record TemplateLimitedTimeOffer
+{
+    /// <summary>What the offer is, at most 16 characters.</summary>
+    public required string Text { get; init; }
+
+    /// <summary>
+    /// Whether the message shows when the offer ends. The moment itself is supplied when the
+    /// template is sent, with <see cref="TemplateComponent.LimitedTimeOffer"/>.
+    /// </summary>
+    public bool? HasExpiration { get; init; }
+}
+
+/// <summary>One card of a carousel template.</summary>
+public sealed record TemplateCard
+{
+    /// <summary>What the card shows: an image, a video or a product.</summary>
+    public required TemplateHeader Header { get; init; }
+
+    /// <summary>Optional text, at most 160 characters. On every card or on none.</summary>
+    public TemplateBody? Body { get; init; }
+
+    /// <summary>
+    /// The buttons. A product card has one: <see cref="TemplateButton.Product"/> or a link.
+    /// </summary>
+    public IReadOnlyList<TemplateButton> Buttons { get; init; } = [];
 }

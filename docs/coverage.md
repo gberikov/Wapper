@@ -36,7 +36,7 @@ send through `/messages` carries `messaging_account_id` when the tenant sets it
 
 | Endpoint | Method | Variants | Limits and notes | Test |
 |---|---|---|---|---|
-| `GET/POST/DELETE /{waba}/message_templates`, `POST /{template}` | `Templates.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateCategoryAsync`, `DeleteAsync`, `DeleteByNameAsync`, `UploadHeaderSampleAsync` | paged listing; text, media and location headers; quick reply, URL, phone, copy code, OTP and Flow buttons | components this library does not know are read by type and refuse an update rather than being dropped; carousel and limited-time-offer components are among them | `TemplatesApiTests`, `TemplateInspectionTests`, `ResumableUploadTests` |
+| `GET/POST/DELETE /{waba}/message_templates`, `POST /{template}` | `Templates.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateCategoryAsync`, `DeleteAsync`, `DeleteByNameAsync`, `UploadHeaderSampleAsync` | paged listing; text, media and location headers; product headers; quick reply, URL, phone, copy code, OTP, Flow, product, product list and catalog buttons; carousels and limited-time offers | components this library does not know, GIF headers among them, are read by type and refuse an update rather than being dropped | `TemplatesApiTests`, `MarketingTemplateTests`, `TemplateInspectionTests`, `ResumableUploadTests` |
 | `GET /{template}` ad links | `Templates.GetAdLinksAsync` | `ad_id`, `ad_adset_id`, `ad_campaign_id`, `ad_account_id` | a call of its own, never part of an ordinary template read | `CreativeFeaturesTests` |
 | `POST /{template}` `degrees_of_freedom_spec` | `Templates.SetCreativeFeaturesAsync`; `Template.CreativeFeatures` on read, create and update | all three shapes Meta reads and writes; unknown keys kept | `Unknown` values are never written back | `CreativeFeaturesTests` |
 | `GET/POST /{waba}` | `Account.GetMarketingMessagesSettingsAsync`, `SetMarketingDisabledOnCloudApiAsync`, `SetCreativeFeaturesAsync` | `marketing_messages_onboarding_status` (eight values), `disable_marketing_messages_on_cloud_api`, `degrees_of_freedom_spec` | | `AccountApiTests` |
@@ -82,7 +82,6 @@ order for the next release, not a promise.
 | Priority | Area | What is missing |
 |---|---|---|
 | 3 | Catalog management | Creating a catalog, filling it and connecting it to an account. Commerce Manager and the Marketing API do that; it is not needed to send products. |
-| 1 | Carousel, product and limited-time-offer templates | Creating, reading and sending them, and keeping their components intact through read and update. |
 | 2 | Usernames | Asking a customer for their number (the `REQUEST_CONTACT_INFO` template button and interactive message, and the `origin` of the contact that comes back), the contact book, managing the business's own username and its `business_username_updates` webhook field. |
 | 2 | QR codes and short links | `GET/POST/DELETE /{phone}/message_qrdls`. |
 | 2 | Conversational components | Welcome message, commands and ice-breakers on `/{phone}/conversational_automation`. |

@@ -35,6 +35,12 @@ public enum TemplateComponentType
 
     /// <summary>One of the buttons.</summary>
     Button,
+
+    /// <summary>The cards of a carousel.</summary>
+    Carousel,
+
+    /// <summary>When a limited-time offer ends.</summary>
+    LimitedTimeOffer,
 }
 
 /// <summary>The values for one part of a template.</summary>
@@ -47,8 +53,8 @@ public sealed record TemplateComponent
     public IReadOnlyList<TemplateParameter> Parameters { get; init; } = [];
 
     /// <summary>
-    /// For a button, which kind it is: <c>quick_reply</c>, <c>url</c>, <c>copy_code</c> or
-    /// <c>flow</c>.
+    /// For a button, which kind it is: <c>quick_reply</c>, <c>url</c>, <c>copy_code</c>,
+    /// <c>flow</c>, <c>CATALOG</c> or <c>mpm</c>.
     /// </summary>
     public string? SubType { get; init; }
 
@@ -57,6 +63,9 @@ public sealed record TemplateComponent
     /// rather than on the label.
     /// </summary>
     public int? Index { get; init; }
+
+    /// <summary>For a carousel, the values of its cards, in the order they appear.</summary>
+    public IReadOnlyList<TemplateCardValues> Cards { get; init; } = [];
 
     /// <summary>The header of a template, filled with the given values.</summary>
     public static TemplateComponent Header(params TemplateParameter[] parameters) =>
@@ -118,6 +127,87 @@ public sealed record TemplateComponent
         Index = index,
         Parameters = [TemplateParameter.FromFlow(flowToken, dataJson)],
     };
+
+    /// <summary>
+    /// A button that opens the catalog connected to the account.
+    /// </summary>
+    /// <param name="index">The button's position among all the template's buttons.</param>
+    /// <param name="thumbnailProductId">
+    /// The product whose picture tops the message: your own SKU, as in
+    /// <see cref="ProductMessage.ProductId"/>. Left out, it is the first one in the catalog.
+    /// </param>
+    public static TemplateComponent CatalogButton(int index, string? thumbnailProductId = null) => new()
+    {
+        Type = TemplateComponentType.Button,
+        SubType = "CATALOG",
+        Index = index,
+        Parameters = thumbnailProductId is null ? [] : [TemplateParameter.FromProducts(thumbnailProductId)],
+    };
+
+    /// <summary>
+    /// A button that opens a list of products. Needed on every send of a template that has one.
+    /// </summary>
+    /// <param name="index">The button's position among all the template's buttons.</param>
+    /// <param name="thumbnailProductId">
+    /// The product whose picture tops the message: your own SKU, as in
+    /// <see cref="ProductMessage.ProductId"/>.
+    /// </param>
+    /// <param name="sections">Up to 10 sections, holding 30 products between them at most.</param>
+    public static TemplateComponent ProductListButton(
+        int index,
+        string thumbnailProductId,
+        IReadOnlyList<ProductSection> sections)
+    {
+        ArgumentNullException.ThrowIfNull(sections);
+
+        return new()
+        {
+            Type = TemplateComponentType.Button,
+            SubType = "mpm",
+            Index = index,
+            Parameters = [TemplateParameter.FromProducts(thumbnailProductId, sections)],
+        };
+    }
+
+    /// <summary>When a limited-time offer ends, which the message counts down to.</summary>
+    public static TemplateComponent LimitedTimeOffer(DateTimeOffset expiresAt) => new()
+    {
+        Type = TemplateComponentType.LimitedTimeOffer,
+        Parameters = [TemplateParameter.FromExpiry(expiresAt)],
+    };
+
+    /// <summary>
+    /// The cards of a carousel, in the order they appear.
+    /// </summary>
+    /// <remarks>
+    /// For pictures and videos, exactly as many as the template was approved with. For
+    /// products, up to ten whatever the template has.
+    /// </remarks>
+    public static TemplateComponent Carousel(params IReadOnlyList<TemplateCardValues> cards)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        return new() { Type = TemplateComponentType.Carousel, Cards = cards };
+    }
+}
+
+/// <summary>The values for one card of a carousel template.</summary>
+/// <remarks>
+/// Built from the same components as the template itself: <see cref="TemplateComponent.Header"/>,
+/// <see cref="TemplateComponent.Body"/> and the buttons, whose positions are counted within the
+/// card. Give each card's quick reply a payload of its own: the label is the same on every card,
+/// so without one there is no telling which card was tapped.
+/// </remarks>
+public sealed record TemplateCardValues
+{
+    /// <summary>The values for one card.</summary>
+    public TemplateCardValues(params IReadOnlyList<TemplateComponent> components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        Components = components;
+    }
+
+    /// <summary>The values for the parts of the card.</summary>
+    public IReadOnlyList<TemplateComponent> Components { get; init; }
 }
 
 /// <summary>One value filled into a template placeholder.</summary>
@@ -166,6 +256,21 @@ public sealed record TemplateParameter
 
     /// <summary>The point, for a template whose header is a map.</summary>
     public Location? Location { get; init; }
+
+    /// <summary>The catalog the product is in, for a product header.</summary>
+    public string? CatalogId { get; private init; }
+
+    /// <summary>The product, for a product header.</summary>
+    public string? ProductId { get; private init; }
+
+    /// <summary>The product whose picture is shown, for a catalog or product list button.</summary>
+    public string? ThumbnailProductId { get; private init; }
+
+    /// <summary>The products, for a product list button.</summary>
+    public IReadOnlyList<ProductSection>? Sections { get; private init; }
+
+    /// <summary>When the offer ends, for a limited-time offer.</summary>
+    public DateTimeOffset? ExpiresAt { get; private init; }
 
     /// <summary>A piece of text.</summary>
     public static TemplateParameter FromText(string text, string? name = null)
@@ -239,6 +344,27 @@ public sealed record TemplateParameter
         ArgumentException.ThrowIfNullOrWhiteSpace(flowToken);
         return new TemplateParameter("action") { FlowToken = flowToken, FlowDataJson = dataJson };
     }
+
+    /// <summary>A product, for a template or a card whose header is a product.</summary>
+    /// <param name="catalogId">The catalog it is in, connected to the account.</param>
+    /// <param name="productId">Your own SKU, as in <see cref="ProductMessage.ProductId"/>.</param>
+    public static TemplateParameter FromProduct(string catalogId, string productId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+        return new TemplateParameter("product") { CatalogId = catalogId, ProductId = productId };
+    }
+
+    internal static TemplateParameter FromProducts(
+        string thumbnailProductId,
+        IReadOnlyList<ProductSection>? sections = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(thumbnailProductId);
+        return new TemplateParameter("action") { ThumbnailProductId = thumbnailProductId, Sections = sections };
+    }
+
+    internal static TemplateParameter FromExpiry(DateTimeOffset expiresAt) =>
+        new("limited_time_offer") { ExpiresAt = expiresAt };
 
     /// <summary>
     /// A point on the map, for a template whose header is a location.

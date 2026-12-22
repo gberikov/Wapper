@@ -518,6 +518,18 @@ internal sealed class TemplateComponentPayload
 
     [JsonPropertyName("parameters")]
     public List<TemplateParameterPayload>? Parameters { get; set; }
+
+    [JsonPropertyName("cards")]
+    public List<TemplateCardPayload>? Cards { get; set; }
+}
+
+internal sealed class TemplateCardPayload
+{
+    [JsonPropertyName("card_index")]
+    public int CardIndex { get; set; }
+
+    [JsonPropertyName("components")]
+    public List<TemplateComponentPayload>? Components { get; set; }
 }
 
 internal sealed class TemplateParameterPayload
@@ -556,12 +568,39 @@ internal sealed class TemplateParameterPayload
     public TemplateDateTimePayload? DateTime { get; set; }
 
     [JsonPropertyName("action")]
-    public TemplateFlowActionPayload? Action { get; set; }
+    public TemplateActionPayload? Action { get; set; }
+
+    [JsonPropertyName("product")]
+    public TemplateProductPayload? Product { get; set; }
+
+    [JsonPropertyName("limited_time_offer")]
+    public TemplateOfferExpiryPayload? LimitedTimeOffer { get; set; }
 }
 
-/// <summary>What a template's Flow button opens the Flow with.</summary>
-internal sealed class TemplateFlowActionPayload
+internal sealed class TemplateProductPayload
 {
+    [JsonPropertyName("product_retailer_id")]
+    public string? ProductRetailerId { get; set; }
+
+    [JsonPropertyName("catalog_id")]
+    public string? CatalogId { get; set; }
+}
+
+internal sealed class TemplateOfferExpiryPayload
+{
+    [JsonPropertyName("expiration_time_ms")]
+    public long ExpirationTimeMs { get; set; }
+}
+
+/// <summary>What a template's Flow, catalog or product list button opens.</summary>
+internal sealed class TemplateActionPayload
+{
+    [JsonPropertyName("thumbnail_product_retailer_id")]
+    public string? ThumbnailProductRetailerId { get; set; }
+
+    [JsonPropertyName("sections")]
+    public List<InteractiveSectionPayload>? Sections { get; set; }
+
     [JsonPropertyName("flow_token")]
     public string? FlowToken { get; set; }
 

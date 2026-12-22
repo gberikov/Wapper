@@ -187,6 +187,53 @@ try
             StringComparison.Ordinal) == true,
         "a carousel's cards are serialized");
 
+    // 7. A carousel template, created, read back and sent: cards are the one part of a template
+    // that goes through a JSON element of its own.
+    cloudApi.NextBody = """{"id":"1","status":"PENDING","category":"MARKETING"}""";
+    var templateCard = new Wapper.Templates.TemplateCard
+    {
+        Header = Wapper.Templates.TemplateHeader.FromProduct(),
+        Buttons = [Wapper.Templates.TemplateButton.Product()],
+    };
+    await client.Templates.CreateAsync(new Wapper.Templates.Template
+    {
+        Name = "cards",
+        Language = "en_US",
+        Category = Wapper.Templates.TemplateCategory.Marketing,
+        Body = new Wapper.Templates.TemplateBody { Text = "New" },
+        Cards = [templateCard, templateCard],
+    });
+    const string DeclaredCard =
+        """{"components":[{"type":"HEADER","format":"PRODUCT"},{"type":"BUTTONS","buttons":[{"type":"SPM","text":"View"}]}]}""";
+    Check(cloudApi.LastBody?.Contains($"\"cards\":[{DeclaredCard},{DeclaredCard}]", StringComparison.Ordinal) == true,
+        "a carousel template is created");
+
+    cloudApi.NextBody = $$$"""{"data":[{"name":"cards","language":"en_US","category":"MARKETING","components":[{"type":"BODY","text":"New","example":{"body_text":"x"}},{"type":"CAROUSEL","cards":[{{{DeclaredCard}}}]}]}]}""";
+    Wapper.Templates.Template? read = null;
+    await foreach (var template in client.Templates.ListAsync())
+    {
+        read = template;
+    }
+
+    Check(read is not null && read.Cards is [{ Header.Format: Wapper.Templates.TemplateHeaderFormat.Product, Buttons.Count: 1 }]
+        && read.Body.Examples.Count == 1, "a carousel template is read");
+
+    cloudApi.NextBody = """{"messaging_product":"whatsapp","messages":[{"id":"wamid.CARDS"}]}""";
+    await client.Messages.SendTemplateAsync("79000000001", new Wapper.Messages.TemplateMessage
+    {
+        Name = "cards",
+        Language = "en_US",
+        Components =
+        [
+            Wapper.Messages.TemplateComponent.Carousel(new Wapper.Messages.TemplateCardValues(
+                Wapper.Messages.TemplateComponent.Header(Wapper.Messages.TemplateParameter.FromProduct("9", "sku")))),
+        ],
+    });
+    Check(cloudApi.LastBody?.Contains(
+            """{"card_index":0,"components":[{"type":"header","parameters":[{"type":"product","product":{"product_retailer_id":"sku","catalog_id":"9"}}]}]}""",
+            StringComparison.Ordinal) == true,
+        "a carousel template is sent");
+
     Console.WriteLine("Wapper AOT smoke: all checks passed.");
     return 0;
 }

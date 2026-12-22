@@ -3,6 +3,33 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## Unreleased
+
+Carousel, limited-time offer and product templates, which can be sent outside the 24-hour window.
+Built from Meta's documentation and not yet run against a live account.
+
+### Added
+
+- **Carousel templates**: `Template.Cards`, and `TemplateComponent.Carousel` to send one.
+- **Limited-time offers**: `Template.LimitedTimeOffer`, and `TemplateComponent.LimitedTimeOffer`
+  for the moment it ends.
+- **Product templates**: `TemplateHeader.FromProduct`, `TemplateButton.Product`, `ProductList` and
+  `Catalog`, and the values for them when sending.
+- **`Validate` covers all of these**, and `TemplateIssue.Card` says which card is wrong.
+
+### Changed
+
+- **`Template.UnknownComponents` no longer lists carousels and limited-time offers** that the
+  library can read. Code that took them from `UnknownComponentsJson` finds them in `Cards` and
+  `LimitedTimeOffer`.
+- **Catalog and product buttons have a `Kind` of their own** instead of `Unknown`.
+
+### Fixed
+
+- **Updating a template with a header of an unknown format**, such as a GIF, would have erased the
+  header at Meta. Such a template is now refused, like one with any other unknown component.
+- **Body samples written as a string or a flat list** no longer fail the whole listing.
+
 ## 0.10.0
 
 Products from a catalog, carousels without a template, and the cart. **Breaking** for an
