@@ -325,7 +325,7 @@ internal static class MessageMapping
                         : new FlowActionPayload
                         {
                             Screen = message.Screen,
-                            Data = ParseData(message.DataJson),
+                            Data = ParseData(message.DataJson, nameof(FlowMessage.DataJson)),
                         },
                 },
             },
@@ -337,7 +337,7 @@ internal static class MessageMapping
     /// string containing JSON is not one. Parsing here also means a malformed document is a
     /// clear argument failure instead of a bare 100 from Meta.
     /// </remarks>
-    private static JsonElement? ParseData(string? json)
+    private static JsonElement? ParseData(string? json, string property)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -353,7 +353,7 @@ internal static class MessageMapping
                 throw new ArgumentException(
                     $"The data handed to a Flow screen is a JSON object, and this is a " +
                     $"{document.RootElement.ValueKind}.",
-                    nameof(FlowMessage.DataJson));
+                    property);
             }
 
             using var properties = document.RootElement.EnumerateObject();
@@ -364,9 +364,9 @@ internal static class MessageMapping
                 // 100. Leaving the property unset is how a screen is handed nothing.
                 throw new ArgumentException(
                     "The data handed to a Flow screen is a non-empty JSON object, and this " +
-                    $"one is empty. Leave {nameof(FlowMessage.DataJson)} unset to hand the " +
+                    $"one is empty. Leave {property} unset to hand the " +
                     "screen nothing.",
-                    nameof(FlowMessage.DataJson));
+                    property);
             }
 
             return document.RootElement.Clone();
@@ -375,7 +375,7 @@ internal static class MessageMapping
         {
             throw new ArgumentException(
                 "The data handed to a Flow screen is not valid JSON.",
-                nameof(FlowMessage.DataJson),
+                property,
                 exception);
         }
     }
@@ -458,6 +458,13 @@ internal static class MessageMapping
             : null,
         DateTime = parameter.DateTimeText is { } moment
             ? new TemplateDateTimePayload { FallbackValue = moment }
+            : null,
+        Action = parameter.Type == "action"
+            ? new TemplateFlowActionPayload
+            {
+                FlowToken = parameter.FlowToken,
+                FlowActionData = ParseData(parameter.FlowDataJson, nameof(TemplateParameter.FlowDataJson)),
+            }
             : null,
     };
 

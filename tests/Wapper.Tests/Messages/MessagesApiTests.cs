@@ -678,6 +678,57 @@ public class MessagesApiTests
         Assert.Equal("SUMMER25", coupon.GetProperty("coupon_code").GetString());
     }
 
+    [Theory]
+    [InlineData("""{"seats":4}""", """{"flow_token":"booking-42","flow_action_data":{"seats":4}}""")]
+    [InlineData(null, """{"flow_token":"booking-42"}""")]
+    public async Task A_template_opens_its_flow_with_a_token_and_data(string? dataJson, string expected)
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTemplateAsync(
+            "79000000001",
+            FlowTemplate(dataJson),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var button = Body(handler).GetProperty("template").GetProperty("components")[0];
+        Assert.Equal("button", button.GetProperty("type").GetString());
+        Assert.Equal("flow", button.GetProperty("sub_type").GetString());
+        Assert.Equal("0", button.GetProperty("index").GetString());
+
+        var parameter = Assert.Single(button.GetProperty("parameters").EnumerateArray());
+        Assert.Equal("action", parameter.GetProperty("type").GetString());
+        Assert.True(
+            JsonElement.DeepEquals(
+                JsonDocument.Parse(expected).RootElement,
+                parameter.GetProperty("action")),
+            parameter.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[1]")]
+    [InlineData("{seats")]
+    public async Task Data_a_template_flow_cannot_take_is_refused_before_the_call(string dataJson)
+    {
+        var (messages, handler) = Create();
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => messages.SendTemplateAsync(
+            "79000000001",
+            FlowTemplate(dataJson),
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("FlowDataJson", exception.ParamName);
+        Assert.Empty(handler.Requests);
+        Assert.Throws<ArgumentException>(() => TemplateComponent.FlowButton(0, " "));
+    }
+
+    private static TemplateMessage FlowTemplate(string? dataJson) => new()
+    {
+        Name = "booking_reminder",
+        Language = "en_US",
+        Components = [TemplateComponent.FlowButton(0, "booking-42", dataJson)],
+    };
+
     [Fact]
     public async Task A_flow_message_carries_the_token_the_reply_comes_back_with()
     {

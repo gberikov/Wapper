@@ -504,6 +504,19 @@ internal sealed class TemplateParameterPayload
 
     [JsonPropertyName("date_time")]
     public TemplateDateTimePayload? DateTime { get; set; }
+
+    [JsonPropertyName("action")]
+    public TemplateFlowActionPayload? Action { get; set; }
+}
+
+/// <summary>What a template's Flow button opens the Flow with.</summary>
+internal sealed class TemplateFlowActionPayload
+{
+    [JsonPropertyName("flow_token")]
+    public string? FlowToken { get; set; }
+
+    [JsonPropertyName("flow_action_data")]
+    public JsonElement? FlowActionData { get; set; }
 }
 
 /// <summary>

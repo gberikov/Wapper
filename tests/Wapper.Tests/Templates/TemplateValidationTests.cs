@@ -163,6 +163,22 @@ public class TemplateValidationTests
     }
 
     [Fact]
+    public void A_flow_button_has_to_be_filled_in_even_with_nothing_to_hand_over()
+    {
+        // Meta refuses the message with 131008 when the component is missing.
+        var template = WithButtons(TemplateButton.FlowById("Book", "1122334455", "BOOK"));
+        var body = TemplateComponent.Body(TemplateParameter.FromText("Pablo"));
+
+        Assert.Empty(template.Validate(Message(body, TemplateComponent.FlowButton(0, "booking-42"))));
+        Assert.Equal(
+            TemplateProblem.Missing,
+            Assert.Single(template.Validate(Message(body))).Problem);
+        Assert.Equal(
+            TemplateProblem.WrongKind,
+            Assert.Single(template.Validate(Message(body, TemplateComponent.QuickReplyButton(0, "x")))).Problem);
+    }
+
+    [Fact]
     public void A_button_the_template_does_not_have_is_named()
     {
         var template = WithButtons(TemplateButton.QuickReply("Yes"));
