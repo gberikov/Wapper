@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Wapper.Internal;
@@ -36,20 +37,46 @@ internal sealed class OptionsWebhookTenantResolver(
     {
         string? best = null;
         var bestRank = 0;
+        Exception? broken = null;
 
         foreach (var tenant in Candidates())
         {
+            WhatsAppOptions configured;
+
+            try
+            {
+                configured = options.Get(tenant);
+            }
+            catch (Exception exception) when (exception is OptionsValidationException or InvalidOperationException)
+            {
+                // Settings that fail validation or do not bind. One tenant's mistake must not
+                // stop the others' deliveries.
+                broken ??= exception;
+                continue;
+            }
+
             // The first of equals wins. Several tenants usually share an account, and any of
             // them will do: what is being resolved is which app secret the delivery was signed
             // with, and tenants on one account are on one app.
-            if (Rank(options.Get(tenant), origin) is var rank && rank > bestRank)
+            if (Rank(configured, origin) is var rank && rank > bestRank)
             {
                 (best, bestRank) = (tenant, rank);
             }
         }
 
+        // The delivery may be the broken tenant's when nobody else has the number it names, or
+        // the account where it names no number. "Nobody's" would let an event for that tenant
+        // through on another's signature, so this fails instead, and Meta repeats the delivery.
+        if (broken is not null && bestRank < (string.IsNullOrEmpty(origin.PhoneNumberId) ? 1 : NumberRank))
+        {
+            ExceptionDispatchInfo.Throw(broken);
+        }
+
         return best;
     }
+
+    /// <summary>The lowest rank of a tenant that has the number.</summary>
+    private const int NumberRank = 3;
 
     /// <summary>How well a tenant fits a delivery; zero when it does not.</summary>
     /// <remarks>
@@ -74,7 +101,7 @@ internal sealed class OptionsWebhookTenantResolver(
         var namesNoAccount = string.IsNullOrWhiteSpace(tenant.MessagingAccountId)
             && string.IsNullOrWhiteSpace(tenant.WhatsAppBusinessAccountId);
 
-        return account > 0 ? 4 + account : namesNoAccount ? 4 : 3;
+        return NumberRank + (account > 0 ? 1 + account : namesNoAccount ? 1 : 0);
     }
 
     private static bool Same(string? configured, string? named) =>

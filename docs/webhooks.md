@@ -293,9 +293,9 @@ public sealed class TenantsFromDatabase(IAccounts accounts) : IWhatsAppWebhookTe
 **A number can belong to several tenants**, one per Messaging account, and then only the account
 tells them apart. The default match goes by the number first and lets the account decide between
 the tenants that have it, by `MessagingAccountId` or `WhatsAppBusinessAccountId`. A resolver of
-your own has to do the same once your tenants can share a number. The credentials provider is
-asked too, for the number the tenant sends from, so it has to return the shared number for each
-of them. In a handler, `BusinessAccountId` on the event is what says whose message it is.
+your own has to do the same once your tenants can share a number. If you replaced the credentials
+provider, it is asked too, for the number the tenant sends from, so it has to return the shared
+number for each of them. In a handler, `BusinessAccountId` on the event is what says whose message it is.
 
 The secret itself comes from configuration when the tenant has an `AppSecret` there, and
 otherwise from `IWhatsAppCredentialsProvider` — the provider such a host already implements for
@@ -313,6 +313,9 @@ return new WhatsAppCredentials
 
 A tenant with neither has nothing to verify against, and its deliveries are refused with a 500
 and an error in the log.
+
+One tenant's invalid settings do not stop the others' deliveries. One that names a number or an
+account nobody else has may be that tenant's, so it fails with a 500, and Meta repeats it.
 
 Three things this mode has to decide, and does:
 

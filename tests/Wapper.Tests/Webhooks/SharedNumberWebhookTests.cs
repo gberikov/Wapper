@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Wapper.AspNetCore;
 using Wapper.Webhooks;
 
@@ -38,6 +40,94 @@ public class SharedNumberWebhookTests
             secret);
 
         Assert.Equal(expected, status);
+    }
+
+    [Theory]
+    [InlineData("acme-account", "acme-secret")]
+    [InlineData("globex-account", "globex-secret")]
+    public async Task A_shared_number_needs_no_access_token_to_receive(string account, string secret)
+    {
+        var status = await PostAsync(
+            services =>
+            {
+                Tenant(services, "acme", Number, "acme-secret", o => o.WhatsAppBusinessAccountId = "acme-account");
+                Tenant(services, "globex", Number, "globex-secret", o => o.WhatsAppBusinessAccountId = "globex-account");
+                services.PostConfigureAll<WhatsAppOptions>(o => o.AccessToken = null);
+            },
+            Number,
+            account,
+            secret);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
+
+    [Theory]
+    [InlineData(Number, HttpStatusCode.OK)]
+    // Still somebody else's number.
+    [InlineData(OtherNumber, HttpStatusCode.Forbidden)]
+    public async Task A_host_that_only_receives_registers_no_credentials_provider(string number, HttpStatusCode expected)
+    {
+        var status = await PostAsync(
+            services =>
+            {
+                services.Configure<WhatsAppOptions>("acme", o => o.AppSecret = "acme-secret");
+                services.Configure<WhatsAppOptions>("globex", o => o.AppSecret = "globex-secret");
+                services.AddSingleton<IWhatsAppWebhookTenantResolver, AccountFirst>();
+            },
+            number,
+            number == Number ? "acme-account" : "globex-account",
+            "acme-secret");
+
+        Assert.Equal(expected, status);
+    }
+
+    [Theory]
+    // Broken tenants on either side of the one the delivery is for.
+    [InlineData("a")]
+    [InlineData("z")]
+    public async Task One_tenant_s_broken_settings_do_not_stop_another_s_deliveries(string broken)
+    {
+        await using var provider = WithBrokenTenant(broken);
+        var resolver = provider.GetRequiredService<IWhatsAppWebhookTenantResolver>();
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal("b", await resolver.ResolveAsync(new(Number, "b-account"), ct));
+        Assert.Equal("b", await resolver.ResolveAsync(new(Number, string.Empty), ct));
+        Assert.Equal("b", await resolver.ResolveAsync(new(null, "b-account"), ct));
+    }
+
+    [Theory]
+    [InlineData(OtherNumber, "")]
+    [InlineData(null, "broken-account")]
+    // Naming one's own account beside the number does not make up for it.
+    [InlineData(OtherNumber, "b-account")]
+    public async Task What_may_be_a_broken_tenant_s_is_not_called_nobody_s(string? number, string account)
+    {
+        // Answering null would let an event for the broken tenant through on b's signature.
+        await using var provider = WithBrokenTenant("z");
+
+        await Assert.ThrowsAsync<OptionsValidationException>(async () =>
+            await provider.GetRequiredService<IWhatsAppWebhookTenantResolver>()
+                .ResolveAsync(new(number, account), TestContext.Current.CancellationToken));
+    }
+
+    private static ServiceProvider WithBrokenTenant(string broken)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["WhatsApp:Tenants:b:PhoneNumberId"] = Number,
+                ["WhatsApp:Tenants:b:WhatsAppBusinessAccountId"] = "b-account",
+                [$"WhatsApp:Tenants:{broken}:PhoneNumberId"] = OtherNumber,
+                [$"WhatsApp:Tenants:{broken}:WhatsAppBusinessAccountId"] = "broken-account",
+                [$"WhatsApp:Tenants:{broken}:GraphApiVersion"] = "latest",
+            })
+            .Build());
+        services.AddWhatsApp();
+        services.AddWhatsAppWebhooks();
+
+        return services.BuildServiceProvider();
     }
 
     [Fact]

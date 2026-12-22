@@ -103,7 +103,8 @@ first wins.
 The endpoint needs a change too. After parsing, it looks every event's number up on its own to
 catch an event for a tenant on another app, and on a shared number that finds the wrong tenant.
 It now asks with the number and the account together first, and accepts the answer only when that
-tenant has the verified secret **and** its credentials name this number. The second condition is
+tenant has the verified secret **and** is configured with this number: in the credentials of a
+custom provider, or in the options otherwise, which need no access token to receive. The second condition is
 for custom resolvers that go by the account: the account on the entry is whatever the signer
 wrote.
 

@@ -64,11 +64,11 @@ arrive as `UnknownEvent`.
 - **The Calling API.** Not a few endpoints — call permissions, SIP configuration, WebRTC
   signalling, its own webhook field and its own error codes. It is a package of its own, and
   bolting it onto `IMessagesApi` would be the wrong shape.
-- **Reading the WhatsApp Business Account itself** (`GET /{waba_id}`): name, currency,
-  timezone, verification. Two dozen fields, most about billing and partner ownership, and none
-  of them needed to send a message — a one-line `Raw` read serves the applications that want
-  it. The three Marketing Messages API fields are typed:
-  `Account.GetMarketingMessagesSettingsAsync`.
+- **The billing fields of the WhatsApp Business Account** (`GET /{waba_id}`): currency, funding
+  and partner ownership. A token that may not read one of them fails the whole call, and none is
+  needed to send a message, so a one-line `Raw` read serves the applications that want them. The
+  name, time zone, reviews, country and owner are typed in `Account.GetAsync`, and the three
+  Marketing Messages API fields in `Account.GetMarketingMessagesSettingsAsync`.
 - **Partner-facing endpoints** — Embedded Signup, credit line sharing, `partner_solutions`,
   `history`, the `smb_*` sync fields. These need advanced access granted through App Review to
   an approved Solution Partner, so they cannot be exercised, let alone tested, without that

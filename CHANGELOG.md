@@ -32,9 +32,9 @@ Built from Meta's documentation and not yet run against a live account.
 - **`IPhoneNumbersApi` has four more methods and `IWhatsAppAccountApi` two**, which an
   implementer has to add.
 - **A custom `IWhatsAppWebhookTenantResolver` whose tenants can share a number** has to look at
-  the account as well as the number. `MapWhatsAppWebhookForTenants` now also asks the
-  credentials provider for the tenant's number on each delivery, so a provider that reads a
-  database should cache. Nothing else changes for tenants with a number each.
+  the account as well as the number. `MapWhatsAppWebhookForTenants` now asks a credentials
+  provider of your own for the tenant's number, once per delivery, even when the app secret is
+  in configuration.
 - **`Account.SubscribeAsync()` is documented as what it is.** On an account with a callback URL
   of its own it removes it. It was described as harmless to repeat.
 
@@ -43,6 +43,8 @@ Built from Meta's documentation and not yet run against a live account.
 - **Tenants that share a phone number across Meta apps receive their webhooks.** The number was
   taken to name one tenant, so the deliveries of the others were checked against the wrong app
   secret and refused with 403. The account on the delivery now decides between them.
+- **A tenant with invalid settings no longer stops the deliveries of the tenants listed after
+  it** on an endpoint mapped with `MapWhatsAppWebhookForTenants`.
 - **A group message no longer reads as a private one**; see `GroupId` above.
 
 ## 0.8.0
