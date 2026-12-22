@@ -33,11 +33,9 @@ internal sealed class Conversation(IWhatsAppClient whatsApp, ILogger<Conversatio
 
     public Task HandleAsync(LocationMessage location, CancellationToken ct)
     {
-        logger.LogInformation(
-            "{Customer} is at {Latitude}, {Longitude}.",
-            location.From,
-            location.Location.Latitude,
-            location.Location.Longitude);
+        // Where the customer is, and who they are, belong in a store with a retention policy
+        // rather than in a log line.
+        logger.LogInformation("Location received in {MessageId}.", location.Id);
 
         return Task.CompletedTask;
     }
@@ -101,7 +99,7 @@ internal sealed class OptOuts(ILogger<OptOuts> logger) : IWhatsAppEventHandler<M
         // The one webhook that changes what may be sent. After a Stop, marketing templates to
         // this customer are accepted by the API and then fail with 131050 — so this is the
         // place to write the opt-out down, not the status webhook.
-        logger.LogInformation("{Customer} asked to {Preference} marketing messages.", change.WhatsAppId, change.Preference);
+        logger.LogInformation("A customer asked to {Preference} marketing messages.", change.Preference);
 
         return Task.CompletedTask;
     }
@@ -113,8 +111,9 @@ internal sealed class Audit(ILogger<Audit> logger) : IWhatsAppEventHandler<Unkno
     public Task HandleAsync(UnknownEvent unknown, CancellationToken ct)
     {
         // A capability changing, a security alert, or a known field shaped in a way the
-        // library could not read. The body comes with it.
-        logger.LogWarning("Unhandled webhook field {Field}: {Json}", unknown.Field, unknown.Json);
+        // library could not read. The body is in unknown.Json, and may be a customer's
+        // message: keep it somewhere with a retention policy, not in the log.
+        logger.LogWarning("Unhandled webhook field {Field}, {Length} characters.", unknown.Field, unknown.Json.Length);
 
         return Task.CompletedTask;
     }
