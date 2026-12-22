@@ -41,6 +41,57 @@ public class AccountApiTests
     }
 
     [Fact]
+    public async Task Every_field_of_the_account_is_asked_for_and_read()
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """
+            {"id":"102290129340398","name":"Lucky Shrub","timezone_id":"1","message_template_namespace":"ns_1",
+             "account_review_status":"APPROVED","business_verification_status":"PENDING_NEED_MORE_INFO",
+             "country":"KZ","ownership_type":"ON_BEHALF_OF","primary_business_location":"KZ"}
+            """);
+
+        var account = await CreateAccount(handler).GetAsync(TestContext.Current.CancellationToken);
+
+        // Graph answers a bare read with little more than the id.
+        Assert.Equal(
+            "https://graph.facebook.com/v26.0/102290129340398?fields=id,name,timezone_id," +
+            "message_template_namespace,account_review_status,business_verification_status," +
+            "country,ownership_type,primary_business_location",
+            Assert.Single(handler.Requests).RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            new WhatsAppAccount
+            {
+                Id = "102290129340398",
+                Name = "Lucky Shrub",
+                TimeZoneId = "1",
+                MessageTemplateNamespace = "ns_1",
+                ReviewStatus = AccountReviewStatus.Approved,
+                RawReviewStatus = "APPROVED",
+                BusinessVerificationStatus = BusinessVerificationStatus.PendingNeedMoreInfo,
+                RawBusinessVerificationStatus = "PENDING_NEED_MORE_INFO",
+                Country = "KZ",
+                OwnershipType = AccountOwnershipType.OnBehalfOf,
+                RawOwnershipType = "ON_BEHALF_OF",
+                PrimaryBusinessLocation = "KZ",
+            },
+            account);
+    }
+
+    [Fact]
+    public async Task An_account_status_this_library_does_not_know_keeps_what_Meta_wrote()
+    {
+        var handler = StubHttpMessageHandler.Returning(
+            HttpStatusCode.OK,
+            """{"id":"1","account_review_status":"SOMETHING_NEW"}""");
+
+        var account = await CreateAccount(handler).GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(AccountReviewStatus.Unknown, account.ReviewStatus);
+        Assert.Equal("SOMETHING_NEW", account.RawReviewStatus);
+        Assert.Equal(BusinessVerificationStatus.Unknown, account.BusinessVerificationStatus);
+        Assert.Null(account.RawBusinessVerificationStatus);
+    }
+
+    [Fact]
     public async Task Unsubscribing_deletes_the_same_edge()
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, Ok);
@@ -65,6 +116,47 @@ public class AccountApiTests
         Assert.Equal("app-1", app.Id);
         Assert.Equal("Orders", app.Name);
         Assert.Equal("https://x", app.Link);
+        Assert.Null(app.OverrideCallbackUrl);
+    }
+
+    [Fact]
+    public async Task An_account_s_own_callback_url_is_set_on_the_subscription_and_read_back_from_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = StubHttpMessageHandler.Sequence(
+            (HttpStatusCode.OK, Ok),
+            (HttpStatusCode.OK, """
+                {"data":[{"whatsapp_business_api_data":{"id":"app-1"},
+                          "override_callback_uri":"https://acme.example/whatsapp"}]}
+                """));
+        var account = CreateAccount(handler);
+
+        await account.SubscribeAsync(new Uri("https://acme.example/whatsapp"), "verify-me", ct);
+        var app = Assert.Single(await account.GetSubscribedAppsAsync(ct));
+
+        Assert.EndsWith("/102290129340398/subscribed_apps", handler.Requests[0].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal(
+            """{"override_callback_uri":"https://acme.example/whatsapp","verify_token":"verify-me"}""",
+            handler.Bodies[0]);
+        Assert.Equal(new Uri("https://acme.example/whatsapp"), app.OverrideCallbackUrl);
+    }
+
+    [Theory]
+    [InlineData("http://acme.example/whatsapp", "t", "callbackUrl")]
+    [InlineData("/whatsapp", "t", "callbackUrl")]
+    [InlineData(null, "t", "callbackUrl")]
+    [InlineData("https://acme.example/whatsapp", " ", "verifyToken")]
+    public async Task A_callback_url_Meta_would_refuse_never_reaches_it(string? url, string token, string parameter)
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, Ok);
+        // Null stands for one character over the 200 Meta takes.
+        var callback = new Uri(url ?? "https://acme.example/".PadRight(201, 'a'), UriKind.RelativeOrAbsolute);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            CreateAccount(handler).SubscribeAsync(callback, token, TestContext.Current.CancellationToken));
+
+        Assert.Equal(parameter, exception.ParamName);
+        Assert.Empty(handler.Requests);
     }
 
     [Fact]

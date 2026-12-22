@@ -33,7 +33,7 @@ internal sealed class FlowPayload
     public FlowPreviewPayload? Preview { get; set; }
 
     [JsonPropertyName("health_status")]
-    public FlowHealthPayload? HealthStatus { get; set; }
+    public MessagingHealthPayload? HealthStatus { get; set; }
 }
 
 /// <summary>Wire shape of a problem with a Flow's JSON.</summary>
@@ -78,45 +78,6 @@ internal sealed class FlowPreviewPayload
     /// <summary>ISO 8601 with a colonless offset, like the phone number's onboarding time.</summary>
     [JsonPropertyName("expires_at")]
     public string? ExpiresAt { get; set; }
-}
-
-internal sealed class FlowHealthPayload
-{
-    [JsonPropertyName("can_send_message")]
-    public string? CanSendMessage { get; set; }
-
-    [JsonPropertyName("entities")]
-    public List<FlowHealthEntityPayload>? Entities { get; set; }
-}
-
-internal sealed class FlowHealthEntityPayload
-{
-    [JsonPropertyName("entity_type")]
-    public string? EntityType { get; set; }
-
-    [JsonPropertyName("id")]
-    public string? Id { get; set; }
-
-    [JsonPropertyName("can_send_message")]
-    public string? CanSendMessage { get; set; }
-
-    [JsonPropertyName("errors")]
-    public List<FlowHealthErrorPayload>? Errors { get; set; }
-
-    [JsonPropertyName("additional_info")]
-    public List<string>? AdditionalInfo { get; set; }
-}
-
-internal sealed class FlowHealthErrorPayload
-{
-    [JsonPropertyName("error_code")]
-    public int ErrorCode { get; set; }
-
-    [JsonPropertyName("error_description")]
-    public string? ErrorDescription { get; set; }
-
-    [JsonPropertyName("possible_solution")]
-    public string? PossibleSolution { get; set; }
 }
 
 /// <summary>Wire shape of a page of Flows.</summary>

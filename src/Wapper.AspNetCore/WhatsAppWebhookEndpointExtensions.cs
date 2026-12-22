@@ -200,6 +200,8 @@ public static class WhatsAppWebhookEndpointExtensions
     /// body the scan routes to itself while the parser attributes an event to another tenant.
     /// An identifier that resolves to no tenant is let through: it belongs to nobody here,
     /// and a business portfolio on <c>MM_LITE_TERMS_SIGNED</c> is exactly that.
+    /// A number can belong to several tenants, so an event is not foreign when its number and
+    /// account together name one that has this number and the verified secret.
     /// </remarks>
     private static async Task<bool> NamesForeignTenantAsync(
         HttpContext context,
@@ -209,10 +211,12 @@ public static class WhatsAppWebhookEndpointExtensions
     {
         var resolver = context.RequestServices.GetRequiredService<IWhatsAppWebhookTenantResolver>();
         var checkedOrigins = new HashSet<WhatsAppWebhookOrigin>();
+        var ownNumbers = new HashSet<WhatsAppWebhookOrigin>();
 
         foreach (var notification in events)
         {
-            if (await IsForeignAsync(new(notification.PhoneNumberId, string.Empty)).ConfigureAwait(false)
+            if ((!await IsOwnNumberAsync(new(notification.PhoneNumberId, notification.BusinessAccountId)).ConfigureAwait(false)
+                    && await IsForeignAsync(new(notification.PhoneNumberId, string.Empty)).ConfigureAwait(false))
                 || await IsForeignAsync(new(null, notification.BusinessAccountId)).ConfigureAwait(false)
                 || (notification is AccountUpdated { EntryId: var entryId }
                     && await IsForeignAsync(new(null, entryId)).ConfigureAwait(false)))
@@ -222,6 +226,32 @@ public static class WhatsAppWebhookEndpointExtensions
         }
 
         return false;
+
+        async Task<bool> IsOwnNumberAsync(WhatsAppWebhookOrigin origin)
+        {
+            if (string.IsNullOrEmpty(origin.PhoneNumberId))
+            {
+                return false;
+            }
+
+            if (ownNumbers.Contains(origin))
+            {
+                return true;
+            }
+
+            var owner = await resolver.ResolveAsync(origin, context.RequestAborted).ConfigureAwait(false);
+
+            // The tenant's own number is checked as well, because a custom resolver may go by
+            // the account alone, and the account on the entry is whatever the signer wrote.
+            var own = owner is not null
+                && string.Equals(
+                    (await SecretAsync(context, owner, logger).ConfigureAwait(false)).AppSecret,
+                    verified.AppSecret,
+                    StringComparison.Ordinal)
+                && await HasNumberAsync(context, owner, origin.PhoneNumberId).ConfigureAwait(false);
+
+            return own && ownNumbers.Add(origin);
+        }
 
         async Task<bool> IsForeignAsync(WhatsAppWebhookOrigin origin)
         {
@@ -257,6 +287,57 @@ public static class WhatsAppWebhookEndpointExtensions
 
             return true;
         }
+    }
+
+    /// <summary>Whether a tenant is configured with this phone number.</summary>
+    /// <remarks>
+    /// A provider of the host's own is the authority on its tenants: the options of one kept
+    /// in a database are the shared section's, whose number is the default tenant's. Otherwise
+    /// the options are, and are read directly, because receiving needs no access token and the
+    /// built-in provider gives no credentials without one.
+    /// </remarks>
+    private static async ValueTask<bool> HasNumberAsync(HttpContext context, string tenant, string phoneNumberId)
+    {
+        var number = context.RequestServices.GetService<IWhatsAppCredentialsProvider>() is null or OptionsCredentialsProvider
+            ? context.RequestServices.GetRequiredService<IOptionsMonitor<WhatsAppOptions>>().Get(tenant).PhoneNumberId
+            : (await CredentialsAsync(context, tenant).ConfigureAwait(false))?.PhoneNumberId;
+
+        return string.Equals(number, phoneNumberId, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A tenant's credentials, or nothing when the provider has none for it.
+    /// </summary>
+    /// <remarks>
+    /// Read once per request. With tenants in a database each read is a query, and a secret
+    /// rotated halfway through a delivery would otherwise look like another tenant's.
+    /// </remarks>
+    private static async ValueTask<WhatsAppCredentials?> CredentialsAsync(HttpContext context, string tenant)
+    {
+        var key = (typeof(WhatsAppCredentials), tenant);
+
+        if (context.Items.TryGetValue(key, out var known))
+        {
+            return (WhatsAppCredentials?)known;
+        }
+
+        WhatsAppCredentials? credentials = null;
+
+        try
+        {
+            credentials = await context.RequestServices
+                .GetRequiredService<IWhatsAppCredentialsProvider>()
+                .GetCredentialsAsync(tenant, context.RequestAborted)
+                .ConfigureAwait(false);
+        }
+        catch (WhatsAppConfigurationException)
+        {
+            // No such tenant, or nothing configured for it. Any other failure — a store that
+            // is down — escapes as a 500 Meta will retry.
+        }
+
+        context.Items[key] = credentials;
+        return credentials;
     }
 
     /// <summary>
@@ -346,22 +427,12 @@ public static class WhatsAppWebhookEndpointExtensions
             return new WebhookSecret(tenant, options.AppSecret, null);
         }
 
-        try
-        {
-            var credentials = await context.RequestServices
-                .GetRequiredService<IWhatsAppCredentialsProvider>()
-                .GetCredentialsAsync(tenant, context.RequestAborted)
-                .ConfigureAwait(false);
+        // A tenant with no credentials at all has no secret either, and is refused below.
+        var credentials = await CredentialsAsync(context, tenant).ConfigureAwait(false);
 
-            if (!string.IsNullOrWhiteSpace(credentials.AppSecret))
-            {
-                return new WebhookSecret(tenant, credentials.AppSecret, null);
-            }
-        }
-        catch (WhatsAppConfigurationException)
+        if (!string.IsNullOrWhiteSpace(credentials?.AppSecret))
         {
-            // A tenant with no credentials at all has no secret either; refused below. Any
-            // other failure — a store that is down — escapes as a 500 Meta will retry.
+            return new WebhookSecret(tenant, credentials.AppSecret, null);
         }
 
         // Refusing is the only safe answer. Accepting unsigned deliveries would let anyone

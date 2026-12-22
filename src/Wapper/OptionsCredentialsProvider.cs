@@ -59,6 +59,7 @@ internal sealed class OptionsCredentialsProvider(
             AccessToken = tenantOptions.AccessToken,
             PhoneNumberId = tenantOptions.PhoneNumberId,
             WhatsAppBusinessAccountId = tenantOptions.WhatsAppBusinessAccountId,
+            MessagingAccountId = tenantOptions.MessagingAccountId,
             AppId = tenantOptions.AppId,
         });
     }

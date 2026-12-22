@@ -14,6 +14,23 @@ if (number.Status is not PhoneNumberStatus.Connected)
 Worth doing at startup. A number that is `Flagged`, `RateLimited` or `Restricted` fails every
 send with an error that reads like a transient one, and no amount of retrying will help.
 
+`GetHealthAsync` says why. The number is one of four things that can stop a send, along with the
+account, the business portfolio and the Meta app, and Meta explains each:
+
+```csharp
+var health = await whatsApp.PhoneNumbers.GetHealthAsync(cancellationToken: ct);
+
+foreach (var entity in health.Entities.Where(e => e.CanSendMessage != MessagingAvailability.Available))
+{
+    foreach (var error in entity.Errors)
+    {
+        logger.LogError("{Entity}: {Error} {Fix}", entity.EntityType, error.Description, error.PossibleSolution);
+    }
+}
+```
+
+A blocked thing has `Errors`; a limited one has its caveats in `AdditionalInfo`.
+
 Graph returns only a handful of fields by default and leaves out the ones worth reading a
 number for, so Wapper always asks for the full set — `status` and `throughput` included.
 
@@ -51,6 +68,9 @@ await whatsApp.PhoneNumbers.VerifyAsync(code, cancellationToken: ct);
 await whatsApp.PhoneNumbers.RegisterAsync("150954", cancellationToken: ct);
 ```
 
+Meta is retiring the two-step PIN for eligible numbers. `RegisterAsync` still has to send six
+digits, and `SetTwoStepPinAsync` may have nothing to set.
+
 Registering and deregistering share an allowance of **ten attempts per number per 72 hours**,
 and Meta counts the failed ones. The eleventh returns `133016` and locks the number out for the
 rest of the window, so Wapper never retries any of these three calls automatically — a retry
@@ -67,6 +87,21 @@ Local storage cannot be moved or switched off in place: deregister, then registe
 
 Register a second time after a display name change is approved — `PhoneNumberNameChanged` with
 `DisplayNameDecision.Approved` is the signal. Re-registering before approval does nothing.
+
+## The account behind the number
+
+```csharp
+var account = await whatsApp.Account.GetAsync(ct);
+
+if (account.ReviewStatus is not AccountReviewStatus.Approved)
+{
+    logger.LogWarning("{Account}: review {Status}.", account.Name, account.RawReviewStatus);
+}
+```
+
+Also the verification of the business, its country, and whether the account is yours or a
+client's. It needs `WhatsAppBusinessAccountId`. The billing fields are left out, because a token
+that may not read one field fails the whole call; ask for those through [`Raw`](raw.md).
 
 ## The business profile
 

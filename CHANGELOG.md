@@ -3,6 +3,50 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## 0.9.0
+
+Meta's new account model, where one phone number can belong to several Messaging accounts, and
+the means to find out why a number will not send. **Breaking** for code that names the
+`FlowHealth` types and for an implementer of `IPhoneNumbersApi` or `IWhatsAppAccountApi`.
+Built from Meta's documentation and not yet run against a live account.
+
+### Added
+
+- **`MessagingAccountId`** in the options and the credentials: which Messaging account pays for
+  a message when the access token reaches several on one number. Meta will require it in that
+  case from 2027. Requests do not change for a tenant that does not set it.
+- **`IncomingMessage.GroupId`**, the group a message was sent to.
+- **`PhoneNumbers.GetHealthAsync`**: whether a number can send, and what is in the way in the
+  number, the account, the business portfolio or the app.
+- **`Account.GetAsync`**: the account's name, reviews, owner and country.
+- **Alternate webhook callback URLs**: `Account.SubscribeAsync(callbackUrl, verifyToken)` for an
+  account, `SetWebhookOverrideAsync`, `RemoveWebhookOverrideAsync` and
+  `GetWebhookCallbacksAsync` on `PhoneNumbers` for a number, and
+  `SubscribedApp.OverrideCallbackUrl`.
+
+### Changed
+
+- **`FlowHealth`, `FlowHealthEntity` and `FlowHealthError` are now `MessagingHealth`,
+  `MessagingHealthEntity` and `MessagingHealthError`**, and they and `MessagingAvailability`
+  moved from `Wapper.Flows` to `Wapper`. Their properties did not change.
+- **`IPhoneNumbersApi` has four more methods and `IWhatsAppAccountApi` two**, which an
+  implementer has to add.
+- **A custom `IWhatsAppWebhookTenantResolver` whose tenants can share a number** has to look at
+  the account as well as the number. `MapWhatsAppWebhookForTenants` now asks a credentials
+  provider of your own for the tenant's number, once per delivery, even when the app secret is
+  in configuration.
+- **`Account.SubscribeAsync()` is documented as what it is.** On an account with a callback URL
+  of its own it removes it. It was described as harmless to repeat.
+
+### Fixed
+
+- **Tenants that share a phone number across Meta apps receive their webhooks.** The number was
+  taken to name one tenant, so the deliveries of the others were checked against the wrong app
+  secret and refused with 403. The account on the delivery now decides between them.
+- **A tenant with invalid settings no longer stops the deliveries of the tenants listed after
+  it** on an endpoint mapped with `MapWhatsAppWebhookForTenants`.
+- **A group message no longer reads as a private one**; see `GroupId` above.
+
 ## 0.8.0
 
 Customers who hide their phone number behind a username, templates that open a Flow, and fixes

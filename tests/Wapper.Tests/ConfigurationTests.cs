@@ -134,6 +134,7 @@ public class OptionsCredentialsProviderTests
             options.AccessToken = "acme-token";
             options.PhoneNumberId = "222";
             options.WhatsAppBusinessAccountId = "waba-222";
+            options.MessagingAccountId = "messaging-222";
         });
 
         var provider = services.BuildServiceProvider()
@@ -151,6 +152,7 @@ public class OptionsCredentialsProviderTests
         Assert.Equal("acme-token", acme.AccessToken);
         Assert.Equal("222", acme.PhoneNumberId);
         Assert.Equal("waba-222", acme.WhatsAppBusinessAccountId);
+        Assert.Equal("messaging-222", acme.MessagingAccountId);
     }
 
     [Theory]

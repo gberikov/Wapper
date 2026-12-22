@@ -19,6 +19,7 @@ public class CredentialsPrintingTests
             AccessToken = "EAAJB-super-secret-token",
             PhoneNumberId = "106540352242922",
             WhatsAppBusinessAccountId = "102290129340398",
+            MessagingAccountId = "messaging-1",
             AppId = "app-1",
         };
 
@@ -32,6 +33,7 @@ public class CredentialsPrintingTests
         // The rest is what makes the line worth logging at all.
         Assert.Contains("106540352242922", printed, StringComparison.Ordinal);
         Assert.Contains("102290129340398", printed, StringComparison.Ordinal);
+        Assert.Contains("messaging-1", printed, StringComparison.Ordinal);
         Assert.Contains("app-1", printed, StringComparison.Ordinal);
     }
 

@@ -47,6 +47,38 @@ public class WebhookParserTests
         Assert.Equal("106540352242922", message.PhoneNumberId);
         Assert.Equal("15550001111", message.DisplayPhoneNumber);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1755000000), message.Timestamp);
+        Assert.Null(message.GroupId);
+    }
+
+    [Theory]
+    [InlineData("""
+        "type": "text", "text": {"body": "hello all"}
+        """, typeof(TextMessage))]
+    [InlineData("""
+        "type": "unsupported", "errors": [{"code": 130501, "title": "Unsupported message type"}]
+        """, typeof(UnsupportedMessage))]
+    [InlineData("""
+        "type": "something_new"
+        """, typeof(UnknownMessage))]
+    public void A_group_message_names_its_group_and_the_participant(string content, Type type)
+    {
+        // Read as a private message, the answer to it would go to the participant alone.
+        var events = WhatsAppWebhookParser.Parse(Delivery($$"""
+            "messages": [{
+              "from": "79000000001",
+              "from_user_id": "US.13491208655302741918",
+              "group_id": "Y2FwaV9ncm91cDox",
+              "id": "wamid.HBgL",
+              "timestamp": "1755000000",
+              {{content}}
+            }]
+            """));
+
+        var message = Assert.IsAssignableFrom<IncomingMessage>(Assert.Single(events));
+
+        Assert.IsType(type, message);
+        Assert.Equal("Y2FwaV9ncm91cDox", message.GroupId);
+        Assert.Equal("79000000001", message.From);
     }
 
     [Fact]
