@@ -70,6 +70,7 @@ public class ErrorClassificationTests
     [InlineData(WhatsAppErrorCodes.MessageThroughputReached, RateLimitBudget.PhoneNumberThroughput)]
     [InlineData(WhatsAppErrorCodes.PairRateLimitReached, RateLimitBudget.RecipientPair)]
     [InlineData(WhatsAppErrorCodes.BusinessAccountRateLimitReached, RateLimitBudget.BusinessAccountRequests)]
+    [InlineData(WhatsAppErrorCodes.BusinessManagementRateLimitReached, RateLimitBudget.BusinessAccountRequests)]
     [InlineData(WhatsAppErrorCodes.ApplicationRequestLimitReached, RateLimitBudget.ApplicationRequests)]
     public void A_paced_limit_names_its_budget_and_is_worth_retrying(int code, RateLimitBudget expected)
     {

@@ -126,7 +126,8 @@ public static class WhatsAppErrorExtensions
             WhatsAppErrorCodes.PairRateLimitReached =>
                 new(WhatsAppFailureKind.RateLimited, true, RateLimitBudget.RecipientPair),
 
-            WhatsAppErrorCodes.BusinessAccountRateLimitReached =>
+            WhatsAppErrorCodes.BusinessAccountRateLimitReached
+                or WhatsAppErrorCodes.BusinessManagementRateLimitReached =>
                 new(WhatsAppFailureKind.RateLimited, true, RateLimitBudget.BusinessAccountRequests),
 
             // Meta is explicit that calls made while blocked are still counted and push the

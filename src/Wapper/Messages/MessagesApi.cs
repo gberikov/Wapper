@@ -9,6 +9,9 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
     /// <summary>Meta's ceiling on the opaque data it hands back on a status.</summary>
     private const int MaxCallbackDataLength = 512;
 
+    /// <summary>Meta's ceiling on the body of a text message.</summary>
+    private const int MaxTextLength = 4096;
+
     public Task<SentMessage> SendTextAsync(
         string to,
         string text,
@@ -18,6 +21,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        MessageMapping.Limit(text, MaxTextLength, "The body of a text message", nameof(text));
 
         return SendAsync(
             to,
@@ -232,7 +236,8 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
         MessageMapping.Limit(
             body,
             MessageMapping.MaxInteractiveBodyLength,
-            "The body of a location request");
+            "The body of a location request",
+            nameof(body));
 
         return SendInteractiveAsync(
             to,
@@ -501,7 +506,7 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
             {
                 digits[length++] = character;
             }
-            else if (character is not ('+' or ' ' or '-' or '(' or ')' or '.'))
+            else if (!IsPhonePunctuation(character))
             {
                 throw new ArgumentException(
                     $"'{to}' is not a phone number. The Cloud API takes a number in " +
@@ -517,4 +522,20 @@ internal sealed class MessagesApi(GraphApiClient client, string tenant) : IMessa
                 $"'{to}' has no digits in it, so there is nobody to send to.",
                 nameof(to));
     }
+
+    /// <summary>
+    /// The recipient of a raw call as the pair allowance is keyed, so a number written with a
+    /// plus shares it with the typed sends.
+    /// </summary>
+    /// <remarks>
+    /// Anything that is not a phone number is left alone rather than refused: a raw call may
+    /// address a recipient this library has no typed form for.
+    /// </remarks>
+    internal static string PairKey(string recipient) =>
+        recipient.All(static c => char.IsAsciiDigit(c) || IsPhonePunctuation(c))
+            ? new string([.. recipient.Where(char.IsAsciiDigit)])
+            : recipient;
+
+    private static bool IsPhonePunctuation(char character) =>
+        character is '+' or ' ' or '-' or '(' or ')' or '.';
 }

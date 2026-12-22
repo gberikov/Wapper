@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using Wapper.Internal;
@@ -139,6 +140,21 @@ public class TransportTests
             TestContext.Current.CancellationToken));
 
         Assert.IsType<IOException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task A_download_that_never_gets_an_answer_is_recorded_on_its_span()
+    {
+        var client = CreateClient(new StubHttpMessageHandler(_ => throw new HttpRequestException("no route")));
+
+        using var recorder = new ActivityRecorder();
+
+        await Assert.ThrowsAsync<WhatsAppException>(() => client.FetchAsync(
+            NewRequest(),
+            new Uri("https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(ActivityStatusCode.Error, Assert.Single(recorder.Activities).Status);
     }
 
     [Fact]

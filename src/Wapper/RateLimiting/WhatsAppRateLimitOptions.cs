@@ -66,8 +66,11 @@ public sealed class WhatsAppRateLimitOptions
     /// back on its own.
     /// </summary>
     /// <remarks>
-    /// Meta throttles at 100. Lowering this to, say, 90 buys margin at the cost of sending
-    /// more slowly near the limit.
+    /// Meta throttles at 100. Lowering this buys margin, but it stops calls rather than slowing
+    /// them: every response at or over the threshold holds the whole budget for a minute, or
+    /// for as long as Meta's own estimate says. A call that would have to wait longer than
+    /// <see cref="MaxWait"/> fails with <see cref="WhatsAppRateLimitedException"/>, so with a
+    /// lower threshold raise <see cref="MaxWait"/> past a minute too.
     /// </remarks>
     public int UsagePercentThreshold { get; set; } = 100;
 }

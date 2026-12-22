@@ -19,7 +19,10 @@ public interface IWhatsAppRateLimiter
     /// <summary>
     /// Waits until the call may proceed under every one of <paramref name="requests"/>.
     /// </summary>
-    /// <param name="requests">The budgets this call spends, and their allowances.</param>
+    /// <param name="requests">
+    /// The budgets this call spends, and their allowances, broadest first: a hold on one also
+    /// stops the ones after it.
+    /// </param>
     /// <param name="maxWait">
     /// How long the caller is willing to wait. Exceeding it raises rather than blocking
     /// forever, so a request thread cannot be parked indefinitely.

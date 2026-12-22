@@ -177,7 +177,22 @@ public class MessagesApiTests
                 cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("location request", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("body", exception.ParamName);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_text_longer_than_Meta_accepts_is_caught_before_sending()
+    {
+        var (messages, handler) = Create();
+
+        await messages.SendTextAsync(
+            "79000000001", new string('t', 4096), cancellationToken: TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => messages.SendTextAsync(
+            "79000000001", new string('t', 4097), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("text", exception.ParamName);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]

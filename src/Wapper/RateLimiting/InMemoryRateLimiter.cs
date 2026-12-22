@@ -41,7 +41,8 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
     /// every wake-up: a penalty recorded while this call slept pushes it back rather than
     /// letting it through into a block the Cloud API has just announced. Only once every
     /// reservation is due are they claimed — and a caller that gives up before then hands
-    /// every one of them back.
+    /// every one of them back. A hold on one budget is passed down to the ones after it, which
+    /// are narrower, so they do not go on earning permits nobody can use.
     /// </remarks>
     public async ValueTask WaitAsync(
         IReadOnlyList<RateLimitRequest> requests,
@@ -57,19 +58,23 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
 
         try
         {
+            var heldUntil = long.MinValue;
+
             for (var i = 0; i < requests.Count; i++)
             {
-                reservations[i] = Reserve(requests[i], maxWait);
+                reservations[i] = Reserve(requests[i], maxWait, ref heldUntil);
             }
 
             while (true)
             {
                 var wait = TimeSpan.Zero;
+                heldUntil = long.MinValue;
 
                 for (var i = 0; i < reservations.Length; i++)
                 {
                     var reservation = reservations[i];
-                    var remaining = reservation!.Bucket.WaitFor(reservation);
+                    heldUntil = reservation!.Bucket.HoldUntil(heldUntil);
+                    var remaining = reservation.Bucket.WaitFor(reservation);
 
                     if (remaining > TimeSpan.Zero && remaining > maxWait - time.GetElapsedTime(started))
                     {
@@ -148,11 +153,12 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
     /// <summary>
     /// Reserves a permit in one budget, refusing the whole call when the wait is too long.
     /// </summary>
-    private TokenBucket.Reservation Reserve(RateLimitRequest request, TimeSpan maxWait)
+    private TokenBucket.Reservation Reserve(RateLimitRequest request, TimeSpan maxWait, ref long heldUntil)
     {
         while (true)
         {
             var bucket = GetBucket(request);
+            heldUntil = bucket.HoldUntil(heldUntil);
 
             switch (bucket.TryReserve(maxWait, out var reservation, out var wait))
             {
@@ -179,13 +185,14 @@ internal sealed class InMemoryRateLimiter(TimeProvider time) : IWhatsAppRateLimi
     {
         while (true)
         {
-            // The allowance is captured when the bucket is created. A tenant that changes
-            // its configured throughput at runtime keeps the old pacing until the bucket
-            // goes idle, which is a fair trade for not rebuilding state on every call.
             var bucket = _buckets.GetOrAdd(
                 request.Scope,
                 static (_, state) => new TokenBucket(state.Burst, state.PermitsPerSecond, state.Time),
                 (request.Burst, request.PermitsPerSecond, Time: time));
+
+            // A busy bucket is never dropped, so a limit raised in configuration has to reach
+            // the one already there.
+            bucket.Resize(request.Burst, request.PermitsPerSecond);
 
             if (!_pendingHolds.TryRemove(request.Scope, out var until))
             {

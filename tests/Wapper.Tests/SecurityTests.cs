@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Time.Testing;
 using Wapper.Internal;
 using Wapper.RateLimiting;
+using Wapper.Tests.Fakes;
 
 namespace Wapper.Tests;
 
@@ -89,6 +91,8 @@ public class MediaDownloadHostTests
     [InlineData("https://lookaside.fbsbx.com.attacker.example/x")]
     // Meta's own host, but in the clear, which puts the token on the wire for anyone to read.
     [InlineData("http://lookaside.fbsbx.com/x")]
+    // Loopback is only ever a test server, and only when the client was pointed at it.
+    [InlineData("http://localhost:8080/x")]
     public void Anywhere_else_is_refused_before_the_token_is_attached(string url)
     {
         var exception = Assert.Throws<WhatsAppException>(() =>
@@ -103,6 +107,44 @@ public class MediaDownloadHostTests
         var options = new WhatsAppOptions { BaseAddress = new Uri("https://graph.internal/proxy/") };
 
         GraphApiClient.GuardFetchUri(options, new Uri("https://graph.internal/media/1"));
+    }
+
+    [Fact]
+    public void A_test_server_on_loopback_needs_no_certificate_for_downloads_either()
+    {
+        var options = new WhatsAppOptions { BaseAddress = new Uri("http://localhost:8080/") };
+
+        GraphApiClient.GuardFetchUri(options, new Uri("http://localhost:8080/media/1"));
+    }
+
+    [Theory]
+    [InlineData("123/message_templates?name=x", null, null, "PhoneNumberId")]
+    [InlineData("123", "..", null, "WhatsAppBusinessAccountId")]
+    [InlineData("123", null, "1#2", "AppId")]
+    public async Task A_provider_s_id_that_would_address_something_else_is_refused(
+        string number,
+        string? account,
+        string? app,
+        string named)
+    {
+        var time = new FakeTimeProvider();
+        var client = new GraphApiClient(
+            new HttpClient(StubHttpMessageHandler.Returning(HttpStatusCode.OK, "{}")),
+            new StubCredentialsProvider(new WhatsAppCredentials
+            {
+                AccessToken = "token",
+                PhoneNumberId = number,
+                WhatsAppBusinessAccountId = account,
+                AppId = app,
+            }),
+            new InMemoryRateLimiter(time),
+            new StaticOptionsMonitor<WhatsAppOptions>(new WhatsAppOptions()),
+            time);
+
+        var exception = await Assert.ThrowsAsync<WhatsAppConfigurationException>(async () =>
+            await client.ResolveCredentialsAsync("acme", TestContext.Current.CancellationToken));
+
+        Assert.Contains(named, exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

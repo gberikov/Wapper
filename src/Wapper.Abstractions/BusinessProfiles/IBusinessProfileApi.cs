@@ -59,7 +59,8 @@ public interface IBusinessProfileApi
     /// </para>
     /// <para>
     /// The upload is addressed to the app rather than to anything WhatsApp-shaped, so it needs
-    /// <see cref="WhatsAppCredentials.AppId"/> — which nothing else in this library does.
+    /// <see cref="WhatsAppCredentials.AppId"/> — as uploading a template's header sample does,
+    /// and nothing else in this library.
     /// </para>
     /// <para>
     /// A seekable stream — a file, a <see cref="MemoryStream"/> — is sent as it is and rewound

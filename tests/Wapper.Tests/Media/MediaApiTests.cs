@@ -171,6 +171,21 @@ public class MediaApiTests
     }
 
     [Fact]
+    public async Task A_download_whose_stream_cannot_be_opened_lets_the_response_go()
+    {
+        var content = new UnopenableContent();
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        var media = CreateApi(handler);
+
+        await Assert.ThrowsAsync<IOException>(() => media.DownloadAsync(
+            new MediaInfo { Id = "media-1", Url = new Uri("https://lookaside.fbsbx.com/x?mid=1") },
+            TestContext.Current.CancellationToken));
+
+        // The response holds a connection, and nobody else was handed it to dispose.
+        Assert.True(content.Disposed);
+    }
+
+    [Fact]
     public async Task A_media_id_that_is_really_a_path_never_reaches_the_wire()
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, """{"success":true}""");
@@ -205,6 +220,28 @@ public class MediaApiTests
                 cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("no media id", exception.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class UnopenableContent : HttpContent
+    {
+        public bool Disposed { get; private set; }
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => throw new IOException("The connection is gone.");
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            throw new NotSupportedException();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
     }
 
     private static HttpResponseMessage Json(string body) =>

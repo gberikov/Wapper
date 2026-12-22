@@ -340,6 +340,48 @@ public sealed class RedisRateLimiterTests : IAsyncLifetime
         Assert.True(elapsed >= TimeSpan.FromSeconds(2.5), $"All released after {elapsed}.");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Calls_held_by_a_broader_budget_are_spread_after_it_rather_than_released_together(bool heldFirst)
+    {
+        var limiter = CreateLimiter();
+        var application = RateLimitScope.ApplicationRequests("broader");
+        var throughput = RateLimitScope.PhoneNumberThroughput("999");
+        var budgets = new[] { RateLimitRequest.Unpaced(application), new RateLimitRequest(throughput, 2, 1) };
+        var token = TestContext.Current.CancellationToken;
+
+        // Spent, so that a hold arriving second finds all of them queued.
+        await limiter.WaitAsync([budgets[1]], TimeSpan.Zero, token);
+        var started = Stopwatch.GetTimestamp();
+        if (heldFirst)
+        {
+            await limiter.PenaliseAsync(application, TimeSpan.FromSeconds(3), token);
+        }
+
+        async Task<TimeSpan> CallAsync()
+        {
+            await limiter.WaitAsync(budgets, Forever, token);
+            return Stopwatch.GetElapsedTime(started);
+        }
+
+        var calls = Enumerable.Range(0, 4).Select(_ => CallAsync()).ToArray();
+        if (!heldFirst)
+        {
+            await WaitForBalanceAsync(throughput, -3);
+            await limiter.PenaliseAsync(application, TimeSpan.FromSeconds(3), token);
+        }
+
+        var released = (await Task.WhenAll(calls)).Order().ToArray();
+
+        // Two a second is the number's own allowance, so four calls take a second and a half
+        // from the first to the last however long the application was held.
+        Assert.True(released[0] >= TimeSpan.FromSeconds(2.9), $"The first went after {released[0]}.");
+        Assert.True(
+            released[^1] - released[0] >= TimeSpan.FromSeconds(1.3),
+            $"All released within {released[^1] - released[0]}.");
+    }
+
     [Fact]
     public async Task Losing_Redis_falls_back_to_pacing_this_instance_alone()
     {

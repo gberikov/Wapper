@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Wapper.Internal;
 
 namespace Wapper;
 
@@ -7,7 +9,10 @@ namespace Wapper;
 /// application with a fixed set of phone numbers wants. Replace it in the container to
 /// resolve tenants from a database instead.
 /// </summary>
-internal sealed class OptionsCredentialsProvider(IOptionsMonitor<WhatsAppOptions> options)
+internal sealed class OptionsCredentialsProvider(
+    IOptionsMonitor<WhatsAppOptions> options,
+    WhatsAppTenantNames tenants,
+    IConfiguration? configuration)
     : IWhatsAppCredentialsProvider
 {
     public ValueTask<WhatsAppCredentials> GetCredentialsAsync(
@@ -29,6 +34,22 @@ internal sealed class OptionsCredentialsProvider(IOptionsMonitor<WhatsAppOptions
         {
             throw new WhatsAppConfigurationException(
                 $"No phone number id is configured for {described}. Set WhatsApp:PhoneNumberId, or " +
+                $"register an {nameof(IWhatsAppCredentialsProvider)} that resolves credentials " +
+                "from your own store.");
+        }
+
+        // Any name at all inherits the shared section, so a mistyped tenant would otherwise
+        // send as the default number: somebody else's business. A name nobody configured that
+        // still brings a number of its own was set up through the options system, and is fine.
+        if (!tenants.IsConfigured(tenant, configuration)
+            && string.Equals(
+                tenantOptions.PhoneNumberId,
+                options.Get(WhatsAppTenant.Default).PhoneNumberId,
+                StringComparison.Ordinal))
+        {
+            throw new WhatsAppConfigurationException(
+                $"There is no {described}: it is neither registered nor listed under " +
+                $"WhatsApp:Tenants, and sending as the default tenant instead is refused. Add it, or " +
                 $"register an {nameof(IWhatsAppCredentialsProvider)} that resolves credentials " +
                 "from your own store.");
         }

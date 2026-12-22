@@ -31,10 +31,33 @@ internal sealed partial class GraphApiClient(
     private readonly ILogger _logger = logger ?? NullLogger<GraphApiClient>.Instance;
 
     /// <summary>Resolves the credentials of a tenant.</summary>
-    public ValueTask<WhatsAppCredentials> ResolveCredentialsAsync(
+    /// <remarks>
+    /// The ids go straight into request paths, and a custom provider reads them from a store
+    /// this library knows nothing about, so they are checked here, once for every call.
+    /// </remarks>
+    public async ValueTask<WhatsAppCredentials> ResolveCredentialsAsync(
         string tenant,
-        CancellationToken cancellationToken) =>
-        credentialsProvider.GetCredentialsAsync(tenant, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var credentials = await credentialsProvider.GetCredentialsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+
+        GuardId(credentials.PhoneNumberId, nameof(WhatsAppCredentials.PhoneNumberId));
+        GuardId(credentials.WhatsAppBusinessAccountId, nameof(WhatsAppCredentials.WhatsAppBusinessAccountId));
+        GuardId(credentials.AppId, nameof(WhatsAppCredentials.AppId));
+
+        return credentials;
+
+        void GuardId(string? id, string name)
+        {
+            if (id is not null && LeavesItsSegment(id))
+            {
+                throw new WhatsAppConfigurationException(
+                    $"The {name} of tenant '{tenant}' is '{id}', which cannot go in a request " +
+                    "path. A Graph identifier carries no slashes, dots or query characters.");
+            }
+        }
+    }
 
     /// <summary>Sends a request, pacing and retrying it, and deserializes the response.</summary>
     /// <remarks>
@@ -84,11 +107,21 @@ internal sealed partial class GraphApiClient(
         // How long this call will sit in the limiter. It starts at the configured ceiling and
         // grows to cover a backoff this call imposed on itself; see where it is raised below.
         var maxWait = limits.MaxWait;
+        WhatsAppApiException? rejection = null;
 
         for (var attempt = 0; ; attempt++)
         {
-            await rateLimiter.WaitAsync(budgets, maxWait, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await rateLimiter.WaitAsync(budgets, maxWait, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (WhatsAppRateLimitedException refused) when (rejection is not null)
+            {
+                // The limiter refused a retry, usually over a hold the rejection's own usage
+                // headers imposed. The caller still has to see what the Cloud API said.
+                throw new WhatsAppRateLimitedException(refused.Scope, refused.RetryAfter, rejection);
+            }
 
             try
             {
@@ -105,7 +138,14 @@ internal sealed partial class GraphApiClient(
                     throw;
                 }
 
-                if (attempt >= limits.MaxRetries || !request.Retryable)
+                rejection = exception;
+
+                // Meta counts this block in minutes. One longer than the caller's patience is
+                // reported now rather than sat out inside the call.
+                var blocked = budget == RateLimitBudget.BusinessAccountRequests
+                    && exception.RetryAfter > limits.MaxWait;
+
+                if (attempt >= limits.MaxRetries || !request.Retryable || blocked)
                 {
                     // Even without a retry, holding the budget back is worth doing: the
                     // rejection says the allowance is spent, and the next call would only
@@ -213,6 +253,27 @@ internal sealed partial class GraphApiClient(
         CancellationToken cancellationToken)
     {
         using var activity = WhatsAppDiagnostics.StartCall(request);
+
+        try
+        {
+            var response = await FetchCoreAsync(request, absoluteUri, cancellationToken)
+                .ConfigureAwait(false);
+
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            return response;
+        }
+        catch (Exception exception)
+        {
+            WhatsAppDiagnostics.RecordFailure(activity, exception);
+            throw;
+        }
+    }
+
+    private async Task<HttpResponseMessage> FetchCoreAsync(
+        GraphRequest request,
+        Uri absoluteUri,
+        CancellationToken cancellationToken)
+    {
         var tenantOptions = options.Get(request.Tenant);
 
         // The URL came back from the Cloud API, but it reaches this method through a public
@@ -243,7 +304,6 @@ internal sealed partial class GraphApiClient(
 
         if (response.IsSuccessStatusCode)
         {
-            activity?.SetStatus(ActivityStatusCode.Ok);
             return response;
         }
 
@@ -269,10 +329,7 @@ internal sealed partial class GraphApiClient(
                     exception);
             }
 
-            var failure = new WhatsAppApiException(error, response.StatusCode, RetryAfterOf(response));
-
-            WhatsAppDiagnostics.RecordFailure(activity, failure);
-            throw failure;
+            throw new WhatsAppApiException(error, response.StatusCode, RetryAfterOf(response));
         }
         finally
         {
@@ -324,7 +381,7 @@ internal sealed partial class GraphApiClient(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id, paramName);
 
-        if (id is "." or ".." || id.AsSpan().IndexOfAny("/\\?#") >= 0)
+        if (LeavesItsSegment(id))
         {
             throw new ArgumentException(
                 $"'{id}' is not something this client will put in a request path. A Graph " +
@@ -334,6 +391,10 @@ internal sealed partial class GraphApiClient(
 
         return Uri.EscapeDataString(id);
     }
+
+    /// <summary>Whether an identifier would address something other than one path segment.</summary>
+    private static bool LeavesItsSegment(string id) =>
+        id is "." or ".." || id.AsSpan().IndexOfAny("/\\?#") >= 0;
 
     internal static Uri BuildUri(WhatsAppOptions options, string path)
     {
@@ -380,7 +441,10 @@ internal sealed partial class GraphApiClient(
     {
         ArgumentNullException.ThrowIfNull(uri);
 
-        if (!uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps)
+        // Loopback is exempt from https here for the same reason it is for the base address: a
+        // test server should not need a certificate. Its host still has to be an allowed one.
+        if (!uri.IsAbsoluteUri
+            || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
         {
             throw new WhatsAppException(
                 $"A media download has to be an absolute https URL, and '{uri}' is not. The " +
@@ -564,7 +628,9 @@ internal sealed partial class GraphApiClient(
                 linked.Token)
             .ConfigureAwait(false);
 
-        await ApplyUsageHeadersAsync(request, tenantOptions, response, linked.Token)
+        // On the caller's token, not the timeout's: the answer has arrived, and a limiter slow
+        // to record a hold must not turn it into a cancellation nobody asked for.
+        await ApplyUsageHeadersAsync(request, tenantOptions, response, cancellationToken)
             .ConfigureAwait(false);
 
         TResponse? result;
@@ -573,10 +639,9 @@ internal sealed partial class GraphApiClient(
         {
             if (!response.IsSuccessStatusCode)
             {
-                throw new WhatsAppApiException(
-                    await ParseErrorAsync(response, linked.Token).ConfigureAwait(false),
-                    response.StatusCode,
-                    RetryAfterOf(response));
+                var error = await ParseErrorAsync(response, linked.Token).ConfigureAwait(false);
+
+                throw new WhatsAppApiException(error, response.StatusCode, RetryAfterOf(error, response));
             }
 
             result = await response.Content
@@ -729,6 +794,26 @@ internal sealed partial class GraphApiClient(
         reading.TimeToRegainAccess > TimeSpan.Zero
             ? reading.TimeToRegainAccess
             : TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a rejection said to wait: the <c>Retry-After</c>, or Meta's own estimate for
+    /// the account budget when that is longer.
+    /// </summary>
+    private TimeSpan? RetryAfterOf(WhatsAppError error, HttpResponseMessage response)
+    {
+        var retryAfter = RetryAfterOf(response);
+
+        // The estimate is about the account's budget, so it says nothing about a rejection
+        // against any other one.
+        if (error.Classify().Budget != RateLimitBudget.BusinessAccountRequests)
+        {
+            return retryAfter;
+        }
+
+        var estimate = GraphUsageHeaders.ReadBusinessUseCaseUsage(response).TimeToRegainAccess;
+
+        return estimate > (retryAfter ?? TimeSpan.Zero) ? estimate : retryAfter;
+    }
 
     /// <summary>
     /// The <c>Retry-After</c> of a response, when there is one.

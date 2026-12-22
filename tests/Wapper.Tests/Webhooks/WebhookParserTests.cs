@@ -565,16 +565,58 @@ public class WebhookParserTests
         Assert.Throws<WhatsAppException>(() => WhatsAppWebhookParser.Parse(body));
     }
 
-    [Theory]
-    // A timestamp in milliseconds: a valid long, out of DateTimeOffset's range in seconds.
-    [InlineData("""{"entry":[{"id":"W","time":1755000000000000,"changes":[]}]}""")]
-    // A null where an entry belongs.
-    [InlineData("""{"entry":[null]}""")]
-    public void Valid_json_shaped_wrong_is_reported_rather_than_thrown_raw(string body)
+    [Fact]
+    public void Valid_json_shaped_wrong_is_reported_rather_than_thrown_raw()
     {
-        // Anything but a WhatsAppException escapes the endpoint as a 500, bypassing the
-        // unparsed-webhook handler and setting Meta redelivering for a week.
-        Assert.Throws<WhatsAppException>(() => WhatsAppWebhookParser.Parse(body));
+        // A null where an entry belongs. Anything but a WhatsAppException escapes the endpoint
+        // as a 500, bypassing the unparsed-webhook handler and setting Meta redelivering for a
+        // week.
+        Assert.Throws<WhatsAppException>(() => WhatsAppWebhookParser.Parse("""{"entry":[null]}"""));
+    }
+
+    [Fact]
+    public void An_item_that_binds_but_cannot_be_converted_costs_that_item_alone()
+    {
+        // Both nulls sit inside something that bound, so nothing objects until it is read.
+        var events = WhatsAppWebhookParser.Parse("""
+            {"object":"whatsapp_business_account","entry":[{"id":"W","time":1755000000,"changes":[
+             {"field":"messages","value":{"messaging_product":"whatsapp","metadata":{"phone_number_id":"P"},
+              "statuses":[
+               {"id":"wamid.A","status":"failed","timestamp":"1755000000","recipient_id":"79000000001","errors":[null]},
+               {"id":"wamid.B","status":"sent","timestamp":"1755000000","recipient_id":"79000000001"}],
+              "errors":[null]}},
+             {"field":"template_category_update","value":{"message_template_id":1,"new_category":"MARKETING"}}]}]}
+            """);
+
+        Assert.Collection(
+            events,
+            e => Assert.Contains("wamid.A", Assert.IsType<UnknownEvent>(e).Json, StringComparison.Ordinal),
+            e => Assert.Equal("wamid.B", Assert.IsType<MessageStatusChanged>(e).MessageId),
+            e => Assert.Equal("messages", Assert.IsType<UnknownEvent>(e).Field),
+            e => Assert.IsType<TemplateCategoryChanged>(e));
+    }
+
+    [Fact]
+    public void A_timestamp_out_of_range_costs_neither_its_message_nor_the_ones_beside_it()
+    {
+        // Milliseconds where seconds belong: a valid long, past DateTimeOffset's range.
+        var events = WhatsAppWebhookParser.Parse("""
+            {"object":"whatsapp_business_account","entry":[
+             {"id":"W","time":1755000000,"changes":[{"field":"messages",
+              "value":{"messaging_product":"whatsapp","metadata":{"phone_number_id":"P"},
+               "messages":[
+                {"from":"79000000001","id":"wamid.A","timestamp":"1755000000000","type":"text","text":{"body":"a"}},
+                {"from":"79000000001","id":"wamid.B","timestamp":"1755000001","type":"text","text":{"body":"b"}}]}}]},
+             {"id":"W","time":1755000000000,"changes":[{"field":"template_category_update",
+              "value":{"message_template_id":1,"new_category":"MARKETING",
+                       "category_update_timestamp":1755000000000}}]}]}
+            """);
+
+        Assert.Equal(3, events.Count);
+        // The entry's own time stands in for the one that could not be read.
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1755000000), Assert.IsType<TextMessage>(events[0]).Timestamp);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1755000001), Assert.IsType<TextMessage>(events[1]).Timestamp);
+        Assert.Null(Assert.IsType<TemplateCategoryChanged>(events[2]).ChangesAt);
     }
 
     [Fact]

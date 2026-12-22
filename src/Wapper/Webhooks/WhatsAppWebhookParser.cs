@@ -73,22 +73,32 @@ public static class WhatsAppWebhookParser
             {
                 // The only timestamp an account-level change carries. Messages and statuses
                 // bring their own and use this one merely as a fallback.
-                var entryTime = entry.Time is { } seconds
-                    ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                    : default;
+                var entryTime = FromUnixSeconds(entry.Time) ?? default;
 
                 foreach (var change in entry.Changes ?? [])
                 {
-                    Collect(change.Field, change.Value, entry.Id ?? string.Empty, entryTime, events);
+                    var account = entry.Id ?? string.Empty;
+
+                    try
+                    {
+                        Collect(change.Field, change.Value, account, entryTime, events);
+                    }
+                    catch (Exception exception) when (change is not null && exception is not WhatsAppException)
+                    {
+                        // It bound, and then something inside was not there. Reported with its
+                        // body like any other unreadable change, beside the events already read
+                        // from it and the changes around it.
+                        events.Add(Unreadable(change.Field, change.Value, account, entryTime));
+                    }
                 }
             }
         }
         catch (Exception exception) when (exception is not WhatsAppException)
         {
-            // A null where an object was expected, a timestamp out of range: the JSON was
-            // valid but not shaped as a delivery. Reported like any other unreadable body, so
-            // the endpoint hands it to the unparsed-webhook handler instead of answering 500
-            // and having Meta repeat it for a week.
+            // A null where an object was expected: the JSON was valid but not shaped as a
+            // delivery. Reported like any other unreadable body, so the endpoint hands it to
+            // the unparsed-webhook handler instead of answering 500 and having Meta repeat it
+            // for a week.
             throw new WhatsAppException("The webhook body is not shaped as a Cloud API delivery.", exception);
         }
 
@@ -516,9 +526,7 @@ public static class WhatsAppWebhookParser
                 PhoneNumberId = phoneNumberId,
                 BusinessAccountId = businessAccountId,
                 DisplayPhoneNumber = display,
-                Timestamp = preference.Timestamp is { } seconds
-                    ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                    : entryTime,
+                Timestamp = FromUnixSeconds(preference.Timestamp) ?? entryTime,
                 WhatsAppId = customer,
                 Preference = preference.Value?.ToUpperInvariant() switch
                 {
@@ -558,32 +566,14 @@ public static class WhatsAppWebhookParser
         // item that cannot be read at all, or reads as a message with no id or no sender, or
         // a status with no id or no recipient, is reported with its own body rather than
         // skipped — and with the number it arrived on, so it can still be routed.
-        foreach (var item in value.Messages ?? [])
-        {
-            var message = Bind(item, WhatsAppJsonContext.Default.WebhookMessage);
+        CollectItems(value.Messages, WhatsAppJsonContext.Default.WebhookMessage, (message, item) =>
+            ToEvent(message, item, value, phoneNumberId, display, businessAccountId, entryTime));
 
-            events.Add(
-                (message is null ? null : ToEvent(message, item, value, phoneNumberId, display, businessAccountId, entryTime))
-                ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
-        }
+        CollectItems(value.Statuses, WhatsAppJsonContext.Default.WebhookStatus, (status, _) =>
+            ToEvent(status, phoneNumberId, display, businessAccountId, entryTime));
 
-        foreach (var item in value.Statuses ?? [])
-        {
-            var status = Bind(item, WhatsAppJsonContext.Default.WebhookStatus);
-
-            events.Add(
-                (status is null ? null : ToEvent(status, phoneNumberId, display, businessAccountId, entryTime))
-                ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
-        }
-
-        foreach (var item in value.UserActions ?? [])
-        {
-            var action = Bind(item, WhatsAppJsonContext.Default.WebhookUserAction);
-
-            events.Add(
-                (WhatsAppEvent?)(action is null ? null : ToEvent(action, phoneNumberId, display, businessAccountId, entryTime))
-                ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
-        }
+        CollectItems(value.UserActions, WhatsAppJsonContext.Default.WebhookUserAction, (action, _) =>
+            ToEvent(action, phoneNumberId, display, businessAccountId, entryTime));
 
         foreach (var error in value.Errors ?? [])
         {
@@ -595,6 +585,30 @@ public static class WhatsAppWebhookParser
                 Timestamp = entryTime,
                 Error = error.ToError(),
             });
+        }
+
+        void CollectItems<T>(
+            List<JsonElement>? items,
+            JsonTypeInfo<T> typeInfo,
+            Func<T, JsonElement, WhatsAppEvent?> convert)
+            where T : class
+        {
+            foreach (var item in items ?? [])
+            {
+                WhatsAppEvent? read = null;
+
+                try
+                {
+                    read = Bind(item, typeInfo) is { } bound ? convert(bound, item) : null;
+                }
+                catch (Exception exception) when (exception is not WhatsAppException)
+                {
+                    // A null inside an item that bound. It costs this item its type, not the
+                    // items beside it theirs.
+                }
+
+                events.Add(read ?? Unreadable("messages", item, businessAccountId, entryTime, phoneNumberId, display));
+            }
         }
     }
 
@@ -663,9 +677,7 @@ public static class WhatsAppWebhookParser
             Restrictions = [.. (value.RestrictionInfo ?? []).Select(restriction => new AccountRestriction
             {
                 Type = restriction.RestrictionType,
-                ExpiresAt = restriction.Expiration is { } seconds
-                    ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                    : null,
+                ExpiresAt = FromUnixSeconds(restriction.Expiration),
                 Remediation = restriction.Remediation,
             })],
             Json = raw.GetRawText(),
@@ -873,9 +885,7 @@ public static class WhatsAppWebhookParser
         RawPreviousCategory = value.PreviousCategory,
         CorrectCategory = value.CorrectCategory is null ? null : TemplateMapping.ParseCategory(value.CorrectCategory),
         RawCorrectCategory = value.CorrectCategory,
-        ChangesAt = value.CategoryUpdateTimestamp is { } seconds
-            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-            : null,
+        ChangesAt = FromUnixSeconds(value.CategoryUpdateTimestamp),
     };
 
     private static TemplateComponentsChanged ToComponentsChange(
@@ -1296,8 +1306,7 @@ public static class WhatsAppWebhookParser
     /// <summary>Reads Unix seconds sent as a number or as a string, or nothing at all.</summary>
     private static DateTimeOffset? UnixSeconds(JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.Number when value.TryGetInt64(out var seconds) =>
-            DateTimeOffset.FromUnixTimeSeconds(seconds),
+        JsonValueKind.Number when value.TryGetInt64(out var seconds) => FromUnixSeconds(seconds),
         JsonValueKind.String => TryTimestamp(value.GetString()),
         _ => null,
     };
@@ -1338,13 +1347,7 @@ public static class WhatsAppWebhookParser
             PhoneNumberId = phoneNumberId,
             BusinessAccountId = businessAccountId,
             DisplayPhoneNumber = display,
-            Timestamp = action.Timestamp.ValueKind switch
-            {
-                JsonValueKind.String => TryTimestamp(action.Timestamp.GetString()),
-                JsonValueKind.Number when action.Timestamp.TryGetInt64(out var seconds) =>
-                    DateTimeOffset.FromUnixTimeSeconds(seconds),
-                _ => null,
-            } ?? entryTime,
+            Timestamp = UnixSeconds(action.Timestamp) ?? entryTime,
             Component = click?.ClickComponent switch
             {
                 "cta" => MarketingClickComponent.CallToAction,
@@ -1360,7 +1363,21 @@ public static class WhatsAppWebhookParser
 
     private static DateTimeOffset? TryTimestamp(string? timestamp) =>
         long.TryParse(timestamp, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds)
-            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            ? FromUnixSeconds(seconds)
+            : null;
+
+    /// <summary>
+    /// A moment from Unix seconds, or nothing when they are out of range — milliseconds, say.
+    /// </summary>
+    /// <remarks>
+    /// Nothing rather than an exception: one unreadable timestamp must not cost every other
+    /// event in the delivery.
+    /// </remarks>
+    private static DateTimeOffset? FromUnixSeconds(long? seconds) =>
+        seconds is { } value
+        && value >= DateTimeOffset.MinValue.ToUnixTimeSeconds()
+        && value <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(value)
             : null;
 
     private static Contact ToContact(ContactPayload payload) => new()

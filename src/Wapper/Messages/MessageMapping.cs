@@ -466,13 +466,13 @@ internal static class MessageMapping
     /// <c>100</c> that says nothing about which of a dozen strings it objected to, and a list
     /// message has one per row.
     /// </remarks>
-    internal static void Limit(string? value, int max, string what)
+    internal static void Limit(string? value, int max, string what, string paramName = MessageParameter)
     {
         if (value is not null && value.Length > max)
         {
             throw new ArgumentException(
                 $"{what} is at most {max} characters, and this one is {value.Length}.",
-                MessageParameter);
+                paramName);
         }
     }
 
