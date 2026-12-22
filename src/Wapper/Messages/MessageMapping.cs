@@ -399,7 +399,11 @@ internal static class MessageMapping
         "text" => new InteractiveHeaderPayload { Type = "text", Text = header.Text },
         "image" => new InteractiveHeaderPayload { Type = "image", Image = header.Media!.Value.ToPayload() },
         "video" => new InteractiveHeaderPayload { Type = "video", Video = header.Media!.Value.ToPayload() },
-        "document" => new InteractiveHeaderPayload { Type = "document", Document = header.Media!.Value.ToPayload() },
+        "document" => new InteractiveHeaderPayload
+        {
+            Type = "document",
+            Document = header.Media!.Value.ToPayload(fileName: header.FileName),
+        },
         _ => throw new ArgumentException($"Unknown interactive header type '{header.Type}'.", nameof(header)),
     };
 
@@ -430,7 +434,9 @@ internal static class MessageMapping
         Payload = parameter.PayloadValue,
         Image = parameter.Type == "image" ? parameter.Media!.Value.ToPayload() : null,
         Video = parameter.Type == "video" ? parameter.Media!.Value.ToPayload() : null,
-        Document = parameter.Type == "document" ? parameter.Media!.Value.ToPayload() : null,
+        Document = parameter.Type == "document"
+            ? parameter.Media!.Value.ToPayload(fileName: parameter.FileName)
+            : null,
         CouponCode = parameter.CouponCode,
         Location = parameter.Location is { } point
             ? new TemplateLocationPayload

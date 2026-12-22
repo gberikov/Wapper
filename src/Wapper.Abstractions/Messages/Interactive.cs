@@ -24,6 +24,9 @@ public sealed record InteractiveHeader
     /// <summary>The media, for the other three.</summary>
     public MediaSource? Media { get; }
 
+    /// <summary>The name the recipient sees, for a document.</summary>
+    public string? FileName { get; private init; }
+
     /// <summary>A line of text. The only header a list message accepts.</summary>
     public static InteractiveHeader FromText(string text)
     {
@@ -38,7 +41,12 @@ public sealed record InteractiveHeader
     public static InteractiveHeader FromVideo(MediaSource media) => new("video", null, media);
 
     /// <summary>A document. WhatsApp shows its first page.</summary>
-    public static InteractiveHeader FromDocument(MediaSource media) => new("document", null, media);
+    /// <param name="media">The file.</param>
+    /// <param name="fileName">
+    /// The name the recipient sees and saves it under, with its extension.
+    /// </param>
+    public static InteractiveHeader FromDocument(MediaSource media, string? fileName = null) =>
+        new("document", null, media) { FileName = fileName };
 }
 
 /// <summary>One of the buttons under a reply-button message.</summary>

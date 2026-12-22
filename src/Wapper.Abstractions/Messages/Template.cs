@@ -121,6 +121,9 @@ public sealed record TemplateParameter
     /// <summary>The media, for an image, video or document parameter.</summary>
     public MediaSource? Media { get; init; }
 
+    /// <summary>The name the recipient sees, for a document parameter.</summary>
+    public string? FileName { get; private init; }
+
     /// <summary>The amount, for a currency parameter.</summary>
     public TemplateCurrency? Currency { get; init; }
 
@@ -152,8 +155,16 @@ public sealed record TemplateParameter
         new("video") { Media = media, Name = name };
 
     /// <summary>A document, for a template whose header is a document.</summary>
-    public static TemplateParameter FromDocument(MediaSource media, string? name = null) =>
-        new("document") { Media = media, Name = name };
+    /// <param name="media">The file.</param>
+    /// <param name="name">The placeholder this fills, not the name of the file.</param>
+    /// <param name="fileName">
+    /// The name the recipient sees and saves it under, with its extension.
+    /// </param>
+    public static TemplateParameter FromDocument(
+        MediaSource media,
+        string? name = null,
+        string? fileName = null) =>
+        new("document") { Media = media, Name = name, FileName = fileName };
 
     /// <summary>
     /// An amount of money, which WhatsApp formats for the recipient's locale.

@@ -145,6 +145,54 @@ public class MessagesApiTests
         Assert.Equal("the invoice", document.GetProperty("caption").GetString());
     }
 
+    [Theory]
+    [InlineData("invoice-2026-12.pdf")]
+    [InlineData(null)]
+    public async Task A_document_in_a_header_carries_its_name_when_it_has_one(string? fileName)
+    {
+        var media = MediaSource.FromId("media-1");
+
+        var (templates, templateHandler) = Create();
+        await templates.SendTemplateAsync(
+            "79000000001",
+            new TemplateMessage
+            {
+                Name = "invoice",
+                Language = "en_US",
+                Components = [TemplateComponent.Header(TemplateParameter.FromDocument(media, fileName: fileName))],
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        AssertName(Body(templateHandler)
+            .GetProperty("template").GetProperty("components")[0]
+            .GetProperty("parameters")[0].GetProperty("document"));
+
+        var (buttons, buttonHandler) = Create();
+        await buttons.SendButtonsAsync(
+            "79000000001",
+            new ButtonMessage
+            {
+                Header = InteractiveHeader.FromDocument(media, fileName),
+                Body = "Your invoice.",
+                Buttons = [new ReplyButton { Id = "paid", Title = "Paid" }],
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        AssertName(Body(buttonHandler)
+            .GetProperty("interactive").GetProperty("header").GetProperty("document"));
+
+        void AssertName(JsonElement document)
+        {
+            Assert.Equal("media-1", document.GetProperty("id").GetString());
+            Assert.Equal(fileName is not null, document.TryGetProperty("filename", out var sent));
+
+            if (fileName is not null)
+            {
+                Assert.Equal(fileName, sent.GetString());
+            }
+        }
+    }
+
     [Fact]
     public async Task A_location_without_a_name_still_sends_its_address()
     {
