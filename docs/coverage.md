@@ -18,13 +18,13 @@ Every send takes a phone number or a business-scoped user id, parent ones includ
 | Endpoint | Method | Variants | Limits and notes | Test |
 |---|---|---|---|---|
 | `POST /{phone}/messages` | `Messages.SendTextAsync` | body, preview URL, reply context | 4096 characters | `MessagesApiTests` |
-| `POST /{phone}/messages` | `Messages.SendImageAsync`, `SendVideoAsync`, `SendAudioAsync`, `SendDocumentAsync`, `SendStickerAsync` | by media id or link, caption, file name | sizes in `MediaLimits` | `MessagesApiTests`, `MediaKindsTests` |
+| `POST /{phone}/messages` | `Messages.SendImageAsync`, `SendVideoAsync`, `SendAudioAsync`, `SendDocumentAsync`, `SendStickerAsync` | by media id or link, caption, file name, voice messages | sizes in `MediaLimits` | `MessagesApiTests`, `MediaKindsTests` |
 | `POST /{phone}/messages` | `Messages.SendLocationAsync`, `SendContactsAsync` | | | `MessagesApiTests` |
 | `POST /{phone}/messages` | `Messages.SendReactionAsync`, `RemoveReactionAsync` | | | `MessagesApiTests` |
 | `POST /{phone}/messages` | `Messages.SendButtonsAsync`, `SendListAsync`, `SendCallToActionAsync`, `SendLocationRequestAsync` | reply buttons, list, CTA URL, location request | button and row counts checked before the send | `MessagesApiTests`, `InteractiveLimitTests` |
-| `POST /{phone}/messages` | `Messages.SendTemplateAsync` | text/media/location header, body, buttons: quick reply, URL, copy code, OTP; named and numbered placeholders | `Template.Validate` before the send | `MessagesApiTests`, `TemplateValidationTests` |
+| `POST /{phone}/messages` | `Messages.SendTemplateAsync` | text/media/location header, document file name, body, buttons: quick reply, URL, copy code, OTP, Flow; named and numbered placeholders | `Template.Validate` before the send | `MessagesApiTests`, `TemplateValidationTests` |
 | `POST /{phone}/marketing_messages` | `Messages.SendMarketingTemplateAsync` | product policy, message activity sharing, callback data | marketing templates only; same pacing as `/messages` | `MarketingMessagesTests` |
-| `POST /{phone}/messages` | `Messages.SendFlowAsync` | draft and published Flows, first screen data | | `FlowsApiTests` |
+| `POST /{phone}/messages` | `Messages.SendFlowAsync` | draft and published Flows, first screen data | inside the 24-hour window; a template with a Flow button outside it | `FlowsApiTests` |
 | `POST /{phone}/messages` | `Messages.MarkAsReadAsync` | read, typing indicator | | `MessagesApiTests` |
 | Media | `Media.UploadAsync`, `GetAsync`, `DownloadAsync`, `DeleteAsync` | seekable and forward-only streams; download by id or by `MediaInfo` | download hosts are checked before the token is presented | `MediaApiTests`, `SecurityTests` |
 
@@ -32,7 +32,7 @@ Every send takes a phone number or a business-scoped user id, parent ones includ
 
 | Endpoint | Method | Variants | Limits and notes | Test |
 |---|---|---|---|---|
-| `GET/POST/DELETE /{waba}/message_templates`, `POST /{template}` | `Templates.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateCategoryAsync`, `DeleteAsync`, `DeleteByNameAsync`, `UploadHeaderSampleAsync` | paged listing; text, media and location headers; quick reply, URL, phone, copy code and OTP buttons | components this library does not know are read by type and refuse an update rather than being dropped; carousel and limited-time-offer components are among them | `TemplatesApiTests`, `TemplateInspectionTests`, `ResumableUploadTests` |
+| `GET/POST/DELETE /{waba}/message_templates`, `POST /{template}` | `Templates.ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `UpdateCategoryAsync`, `DeleteAsync`, `DeleteByNameAsync`, `UploadHeaderSampleAsync` | paged listing; text, media and location headers; quick reply, URL, phone, copy code, OTP and Flow buttons | components this library does not know are read by type and refuse an update rather than being dropped; carousel and limited-time-offer components are among them | `TemplatesApiTests`, `TemplateInspectionTests`, `ResumableUploadTests` |
 | `GET /{template}` ad links | `Templates.GetAdLinksAsync` | `ad_id`, `ad_adset_id`, `ad_campaign_id`, `ad_account_id` | a call of its own, never part of an ordinary template read | `CreativeFeaturesTests` |
 | `POST /{template}` `degrees_of_freedom_spec` | `Templates.SetCreativeFeaturesAsync`; `Template.CreativeFeatures` on read, create and update | all three shapes Meta reads and writes; unknown keys kept | `Unknown` values are never written back | `CreativeFeaturesTests` |
 | `GET/POST /{waba}` | `Account.GetMarketingMessagesSettingsAsync`, `SetMarketingDisabledOnCloudApiAsync`, `SetCreativeFeaturesAsync` | `marketing_messages_onboarding_status` (eight values), `disable_marketing_messages_on_cloud_api`, `degrees_of_freedom_spec` | the other account fields are not read | `AccountApiTests` |

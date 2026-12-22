@@ -5,11 +5,18 @@ and each released version is a bare tag on `master`.
 
 ## Unreleased
 
-Customers who hide their phone number behind a username, and fixes from two external code
-reviews.
+Customers who hide their phone number behind a username, templates that open a Flow, and fixes
+from two external code reviews.
 
 ### Added
 
+- **Template buttons that open a Flow**, the only way to offer one outside the 24-hour window.
+  Create them with `TemplateButton.FlowById`, `FlowByName` or `FlowFromJson`, and send them with
+  `TemplateComponent.FlowButton`. `Template.Validate` knows that Meta refuses a message that
+  leaves the button out.
+- **File names on documents in headers**: `fileName` on `TemplateParameter.FromDocument` and
+  `InteractiveHeader.FromDocument`.
+- **Voice messages**: `voice` on `SendAudioAsync`.
 - **Business-scoped user ids (BSUID).** Meta leaves the phone number out of the webhooks of a
   customer who has a username, and their messages, statuses and marketing opt-outs used to
   arrive as `UnknownEvent`. They are now the typed events they should be:
@@ -25,6 +32,11 @@ reviews.
 
 ### Changed
 
+- **`SendAudioAsync` takes `voice` before the cancellation token.** A call passing the token by
+  position has to name it, and an implementer of `IMessagesApi` has to add the parameter. An
+  assembly that calls `SendAudioAsync` or either `FromDocument` has to be recompiled.
+- **A Flow button reads as `TemplateButtonKind.Flow`** rather than `Unknown`, and no longer
+  blocks an edit of its template.
 - **`IncomingMessage.From`, `MessageStatusChanged.RecipientId` and
   `MarketingPreferenceChanged.WhatsAppId` can hold a user id** such as
   `US.13491208655302741918`, for a customer whose phone number Meta withheld. Answering

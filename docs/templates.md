@@ -141,6 +141,30 @@ copying everywhere else, so it is always at least as good as `CopyOneTimePasswor
 signature hash wrong and the code silently never arrives — Meta matches on it deliberately, so
 a passcode cannot be autofilled into an impostor app.
 
+## Buttons that open a Flow
+
+A template is the only way to offer a [Flow](flows.md) outside the 24-hour window. The button
+names a published Flow and the screen it opens on:
+
+```csharp
+await whatsApp.Templates.CreateAsync(new Template
+{
+    Name = "booking_reminder",
+    Language = "en_US",
+    Category = TemplateCategory.Marketing,
+    Body = new TemplateBody { Text = "Your table is waiting. Pick a time." },
+    Buttons = [TemplateButton.FlowById("Book a table", flowId, screen: "BOOK")],
+}, cancellationToken: ct);
+```
+
+`FlowByName` takes the Flow's name instead; Meta stores the id behind it, so that is what reads
+back. `FlowFromJson` creates the Flow together with the template. Prefer
+`Flows.CreateAsync` followed by `FlowById`: it returns Meta's list of what is wrong with the
+JSON. A Flow whose endpoint picks the first screen takes `FlowAction.DataExchange` and no
+screen. Sending such a template is [in the Flows guide](flows.md#from-a-template).
+
+## What cannot be modelled yet
+
 Carousel and limited-time-offer templates, and catalogue buttons, are
 [not covered yet](raw.md#what-is-not-covered-yet). A template that carries such a component
 still reads back — the component's type is listed under `Template.UnknownComponents` — but

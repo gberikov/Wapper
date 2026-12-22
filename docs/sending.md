@@ -76,6 +76,8 @@ What it knows that a hand-written check tends not to:
   is not.
 - An authentication template has no body text to count placeholders in — Meta writes it — and
   still takes exactly one body value, the passcode.
+- A button that opens a [Flow](flows.md#from-a-template) has to be filled on every message, even
+  with nothing to hand the Flow.
 
 Limits that depend on the values rather than on the template still come back from Meta: a
 filled-in template longer than 1024 characters is `132005`, a newline inside a parameter is
@@ -317,6 +319,21 @@ await whatsApp.Messages.SendDocumentAsync(
     fileName: "invoice-2026-08.pdf",
     cancellationToken: ct);
 ```
+
+A document in a header takes its name the same way:
+`TemplateParameter.FromDocument(media, fileName: "invoice-2026-08.pdf")` for a template, and
+`InteractiveHeader.FromDocument(media, "invoice-2026-08.pdf")` above buttons.
+
+Audio goes out as a file unless `voice: true` is set, which makes it a voice message: it
+downloads by itself, shows your picture and can be transcribed.
+
+```csharp
+await whatsApp.Messages.SendAudioAsync(
+    customer, MediaSource.FromId(recordingId), voice: true, cancellationToken: ct);
+```
+
+The file has to be mono Ogg with the Opus codec. The library sends an id or a link and cannot
+check that. Above 512 KB WhatsApp shows a download icon instead of the play one.
 
 The size limits Meta publishes — 5 MB for an image, 16 MB for audio and video, 100 MB for a
 document — are checked before a byte goes up. An uploaded id lives for 30 days.
