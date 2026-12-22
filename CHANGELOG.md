@@ -3,6 +3,26 @@
 Notable changes, newest first. Versions follow [Semantic Versioning](https://semver.org),
 and each released version is a bare tag on `master`.
 
+## Unreleased
+
+Products from a catalog, carousels without a template, and the cart. **Breaking** for an
+implementer of `IMessagesApi` or `IPhoneNumbersApi`. Built from Meta's documentation and not yet
+run against a live account.
+
+### Added
+
+- **Product messages**: `Messages.SendProductAsync`, `SendProductListAsync`,
+  `SendProductCarouselAsync` and `SendCatalogAsync`.
+- **`Messages.SendCarouselAsync`**: 2 to 10 cards with a picture or a video and a link or quick
+  replies, without a template.
+- **`PhoneNumbers.GetCommerceSettingsAsync` and `UpdateCommerceSettingsAsync`**: whether a number
+  has a cart and shows its catalog.
+
+### Changed
+
+- **`IMessagesApi` has five more methods and `IPhoneNumbersApi` two**, which an implementer has to
+  add.
+
 ## 0.9.0
 
 Meta's new account model, where one phone number can belong to several Messaging accounts, and

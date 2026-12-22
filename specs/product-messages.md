@@ -1,6 +1,6 @@
 # Spec: product messages, carousels without a template, commerce settings
 
-Status: draft. Branch: `feature/product-messages` off `develop`. Target release: 0.10.0.
+Status: agreed. Branch: `feature/product-messages` off `develop`. Target release: 0.10.0.
 
 ## Why
 

@@ -305,6 +305,74 @@ The two body limits really do differ; both are Meta's own numbers. Note that a t
 the customer reads and is short: plan for `Id` to carry the meaning and the title to carry the
 label.
 
+### Cards side by side
+
+A carousel has 2 to 10 cards, each with a picture or a video, and either a link or quick replies:
+
+```csharp
+await whatsApp.Messages.SendCarouselAsync(customer, new CarouselMessage
+{
+    Body = "New this week:",
+    Cards =
+    [
+        new CarouselCard
+        {
+            Header = InteractiveHeader.FromImage(MediaSource.FromLink(blueEcheveria)),
+            Body = "*Blue Echeveria*",
+            ButtonText = "Buy now",
+            Url = new Uri("https://shop.example/blue-echeveria"),
+        },
+        new CarouselCard
+        {
+            Header = InteractiveHeader.FromImage(MediaSource.FromLink(pandaPlant)),
+            Body = "*Panda Plant*",
+            ButtonText = "Buy now",
+            Url = new Uri("https://shop.example/panda-plant"),
+        },
+    ],
+}, cancellationToken: ct);
+```
+
+For quick replies set `Buttons` instead of `ButtonText` and `Url`. Every card has the same kind
+of button and the same number of them. A card's text takes 160 characters and two line breaks.
+
+## Products from a catalog
+
+The catalog has to exist in Commerce Manager and be connected to the account; its id is in the
+catalog's settings there. A product is named by your own SKU, which Commerce Manager calls the
+Content ID:
+
+```csharp
+await whatsApp.Messages.SendProductListAsync(customer, new ProductListMessage
+{
+    CatalogId = "123456789",
+    Header = "Succulents",
+    Body = "Easy to care for, all in stock.",
+    Sections =
+    [
+        new ProductSection { Title = "Small", ProductIds = ["echeveria-s", "panda-s"] },
+        new ProductSection { Title = "Large", ProductIds = ["echeveria-l"] },
+    ],
+}, cancellationToken: ct);
+```
+
+| Method | Shows |
+|---|---|
+| `SendProductAsync` | one product |
+| `SendProductListAsync` | up to 30 products, in sections |
+| `SendProductCarouselAsync` | 2 to 10 products side by side |
+| `SendCatalogAsync` | a button that opens the whole catalog; it takes no catalog id |
+
+**A list can go out shorter than you wrote it.** Products the catalog does not have are left out
+and the send still succeeds. When none is found it fails with `131009`. Right after connecting a
+catalog that may only mean it has not synced yet, so try again in ten minutes.
+
+The customer's order arrives as an `OrderMessage`, and a question about a product as a message
+with `ReferredProduct`. Both carry the same SKU as `ProductRetailerId`. Whether there is a cart
+to order with is [a setting of the number](phone-numbers.md#the-cart-and-the-catalog).
+
+Like everything here but templates, these need the 24-hour window to be open.
+
 ## Media
 
 Upload first, then send by id. A link works too, but Meta fetches it at send time, so a slow
